@@ -111,7 +111,8 @@ type ComplianceConfig struct {
 
 // BrandConfig names the product in the console shell.
 type BrandConfig struct {
-	Name string `yaml:"name" mapstructure:"name" awareness:"-"`
+	Name         string `yaml:"name" mapstructure:"name" awareness:"-"`
+	MarketingURL string `yaml:"marketingURL" mapstructure:"marketingURL" awareness:"-" validate:"omitempty,http_url"`
 }
 
 // ConnectConfig configures the connect-an-agent card.
