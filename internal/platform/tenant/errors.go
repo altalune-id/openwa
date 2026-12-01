@@ -1,6 +1,7 @@
 package tenant
 
 import (
+	"context"
 	"errors"
 
 	"google.golang.org/grpc/codes"
@@ -49,4 +50,46 @@ func IsUnscopedError(err error) bool {
 func IsMissingError(err error) bool {
 	_, ok := errors.AsType[*MissingError](err)
 	return ok
+}
+
+// ReadOnlyError refuses a change attempted during a read-only staff support visit.
+type ReadOnlyError struct{}
+
+func (*ReadOnlyError) Error() string { return "tenant: support visits are read-only" }
+
+// ToAppError maps ReadOnlyError to SUP004 PermissionDenied.
+func (*ReadOnlyError) ToAppError() *apperror.AppError {
+	return apperror.New(apperror.CodeSupportReadOnly, "This is a read-only support visit. Nothing can be changed.", codes.PermissionDenied,
+		&apperrorv1.ErrorDetail{Code: apperror.CodeSupportReadOnly})
+}
+
+// IsReadOnlyError reports whether err's tree contains a *ReadOnlyError.
+func IsReadOnlyError(err error) bool {
+	_, ok := errors.AsType[*ReadOnlyError](err)
+	return ok
+}
+
+// SupportReasonRequiredError refuses a support visit opened without a reason.
+type SupportReasonRequiredError struct{}
+
+func (*SupportReasonRequiredError) Error() string { return "tenant: a support visit needs a reason" }
+
+// IsSupportReasonRequiredError reports whether err's tree contains a *SupportReasonRequiredError.
+func IsSupportReasonRequiredError(err error) bool {
+	_, ok := errors.AsType[*SupportReasonRequiredError](err)
+	return ok
+}
+
+// ToAppError maps SupportReasonRequiredError to SUP001 InvalidArgument.
+func (*SupportReasonRequiredError) ToAppError() *apperror.AppError {
+	return apperror.New(apperror.CodeSupportReasonRequired, "Give a reason for the support visit.", codes.InvalidArgument,
+		&apperrorv1.ErrorDetail{Code: apperror.CodeSupportReasonRequired})
+}
+
+// RefuseInVisit returns *ReadOnlyError during a support visit, for writes that reach outside the tenant transaction.
+func RefuseInVisit(ctx context.Context) error {
+	if SupportVisit(ctx) {
+		return &ReadOnlyError{}
+	}
+	return nil
 }

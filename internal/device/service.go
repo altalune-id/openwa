@@ -3,10 +3,12 @@ package device
 import (
 	"cmp"
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
@@ -14,9 +16,12 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"altalune.id/openwa/internal/apperror"
+	"altalune.id/openwa/internal/limits"
 	"altalune.id/openwa/internal/phone"
 	"altalune.id/openwa/internal/platform/publicid"
+	"altalune.id/openwa/internal/platform/ratelimit"
 	"altalune.id/openwa/internal/platform/tenant"
+	"altalune.id/openwa/internal/whatsapp"
 )
 
 //nolint:gochecknoglobals // OTel tracer is a package-level fixture, not runtime state.
@@ -30,11 +35,61 @@ type Service struct {
 	uow        tenant.UnitOfWork
 	sessions   Sessions
 	defaultCC  string
+	limits     Limiter
+	throttle   *ratelimit.Throttle
+}
+
+// Limiter locks a subject's row and refuses a create past its limit.
+type Limiter interface {
+	Lock(ctx context.Context, subs ...limits.Subject) error
+	Check(ctx context.Context, key limits.Key, sub limits.Subject, used int64) error
+}
+
+// Option configures a Service.
+type Option func(*Service)
+
+// WithLimits holds every new device to the project's device limit.
+func WithLimits(l Limiter) Option {
+	return func(s *Service) { s.limits = l }
+}
+
+// WithThrottle holds link and pairing-code requests to a per-caller, per-device rate.
+func WithThrottle(t *ratelimit.Throttle) Option {
+	return func(s *Service) { s.throttle = t }
+}
+
+// LinkRule limits QR link starts per caller and device.
+func LinkRule() ratelimit.Rule {
+	return ratelimit.Rule{Name: "device-link", Rate: 10, Per: 10 * time.Minute, Burst: 5}
+}
+
+// PairRule limits pairing codes per caller and device, tighter than LinkRule because WhatsApp sends each code to a phone.
+func PairRule() ratelimit.Rule {
+	return ratelimit.Rule{Name: "device-pair", Rate: 3, Per: time.Hour, Burst: 3}
+}
+
+// PairPhoneRule limits pairing codes per target phone number across every org, key and device, so churn cannot reset it.
+func PairPhoneRule() ratelimit.Rule {
+	return ratelimit.Rule{Name: "device-pair-phone", Rate: 3, Per: time.Hour, Burst: 3}
+}
+
+// LinkOrgRule limits link starts and pairing codes per org, whoever asks and for whichever device.
+func LinkOrgRule() ratelimit.Rule {
+	return ratelimit.Rule{Name: "device-link-org", Rate: 10, Per: time.Hour, Burst: 10}
+}
+
+// CreateOrgRule limits new devices per org, so delete-and-recreate churn spends the same budget.
+func CreateOrgRule() ratelimit.Rule {
+	return ratelimit.Rule{Name: "device-create-org", Rate: 10, Per: time.Hour, Burst: 10}
 }
 
 // NewService binds the service to its dependencies; defaultCC replaces the leading 0 of a national phone number in rules.
-func NewService(store Store, log *slog.Logger, unexpected apperror.UnexpectedFunc, uow tenant.UnitOfWork, sessions Sessions, defaultCC string) *Service {
-	return &Service{store: store, log: log.With("module", "device"), unexpected: unexpected, uow: uow, sessions: sessions, defaultCC: defaultCC}
+func NewService(store Store, log *slog.Logger, unexpected apperror.UnexpectedFunc, uow tenant.UnitOfWork, sessions Sessions, defaultCC string, opts ...Option) *Service {
+	s := &Service{store: store, log: log.With("module", "device"), unexpected: unexpected, uow: uow, sessions: sessions, defaultCC: defaultCC}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // Create adds a device to the caller's project.
@@ -47,28 +102,81 @@ func (s *Service) Create(ctx context.Context, name string) (*Device, error) {
 		return nil, record(span, err)
 	}
 	for attempt := 0; ; attempt++ {
-		pub, idErr := publicid.New(PublicIDPrefix)
-		if idErr != nil {
-			span.RecordError(idErr)
-			return nil, s.unexpected(ctx, "device.Create: mint public id", idErr)
-		}
-		d, err := New(tc.OrgID, tc.ProjectID, pub, name)
-		if err != nil {
-			return nil, record(span, err)
-		}
-		err = s.store.Save(ctx, d, 0)
+		var d *Device
+		err := s.uow(ctx, func(ctx context.Context) error {
+			var err error
+			d, err = s.createInTx(ctx, tc, name)
+			return err
+		})
 		switch {
 		case err == nil:
 			span.SetAttributes(attribute.String("device.id", d.ID.String()), attribute.String("device.public_id", d.PublicID))
 			return d, nil
-		case IsNameTakenError(err):
-			return nil, record(span, err)
 		case IsPublicIDTakenError(err) && attempt == 0:
 			continue
+		case IsPublicIDTakenError(err):
+			span.RecordError(err)
+			return nil, s.unexpected(ctx, "device.Create: save", err, "org_id", tc.OrgID, "project_id", tc.ProjectID)
 		}
-		span.RecordError(err)
-		return nil, s.unexpected(ctx, "device.Create: save", err, "org_id", tc.OrgID, "project_id", tc.ProjectID)
+		return nil, record(span, err)
 	}
+}
+
+// SECURITY: every new device row goes through here, under the project lock, so no create path skips the device limit.
+func (s *Service) createInTx(ctx context.Context, tc tenant.Context, name string) (*Device, error) {
+	if err := s.checkDeviceLimit(ctx, tc.ProjectID); err != nil {
+		return nil, err
+	}
+	if err := s.throttle.Spend(ctx, CreateOrgRule(), "org:"+tc.OrgID.String()); err != nil {
+		return nil, err
+	}
+	pub, err := publicid.New(PublicIDPrefix)
+	if err != nil {
+		return nil, s.unexpected(ctx, "device.Create: mint public id", err)
+	}
+	d, err := New(tc.OrgID, tc.ProjectID, pub, name)
+	if err != nil {
+		return nil, err
+	}
+	err = s.store.Save(ctx, d, 0)
+	if err == nil || IsNameTakenError(err) || IsPublicIDTakenError(err) {
+		return d, err
+	}
+	return nil, s.unexpected(ctx, "device.Create: save", err, "org_id", tc.OrgID, "project_id", tc.ProjectID)
+}
+
+func (s *Service) checkDeviceLimit(ctx context.Context, projectID uuid.UUID) error {
+	if s.limits == nil {
+		return nil
+	}
+	sub := limits.Subject{Kind: limits.SubjectProject, ID: projectID}
+	if err := s.limits.Lock(ctx, sub); err != nil {
+		return s.unexpected(ctx, "device.Create: limit lock", err, "project_id", projectID)
+	}
+	existing, err := s.store.List(ctx, ListOpts{})
+	if err != nil {
+		return s.unexpected(ctx, "device.Create: count", err, "project_id", projectID)
+	}
+	return s.limits.Check(ctx, limits.ProjectDevices, sub, int64(len(existing)))
+}
+
+// CreateAllowed returns the *limits.ReachedError a new device would be refused with, read without a lock; nil while a never-paired default can be reused.
+func (s *Service) CreateAllowed(ctx context.Context) error {
+	if s.limits == nil {
+		return nil
+	}
+	tc, err := tenant.From(ctx)
+	if err != nil {
+		return err
+	}
+	views, err := s.List(ctx)
+	if err != nil {
+		return err
+	}
+	if oldestNeverPairedDefault(views) != nil {
+		return nil
+	}
+	return s.limits.Check(ctx, limits.ProjectDevices, limits.Subject{Kind: limits.SubjectProject, ID: tc.ProjectID}, int64(len(views)))
 }
 
 // CreateDefault returns the project's oldest never-paired default-named device, or creates one under the first free default name; reused reports which.
@@ -76,24 +184,38 @@ func (s *Service) CreateDefault(ctx context.Context) (*Device, bool, error) {
 	ctx, span := tracer.Start(ctx, "device.CreateDefault")
 	defer span.End()
 
+	tc, err := tenant.From(ctx)
+	if err != nil {
+		return nil, false, record(span, err)
+	}
 	const attempts = 3
 	for attempt := 1; ; attempt++ {
-		views, err := s.List(ctx)
-		if err != nil {
-			return nil, false, record(span, err)
-		}
-		if d := oldestNeverPairedDefault(views); d != nil {
-			span.SetAttributes(attribute.String("device.id", d.ID.String()), attribute.Bool("device.reused", true))
-			return d, true, nil
-		}
-		d, err := s.Create(ctx, freeDefaultName(views))
-		if IsNameTakenError(err) && attempt < attempts {
+		var d *Device
+		var reused bool
+		err := s.uow(ctx, func(ctx context.Context) error {
+			views, err := s.List(ctx)
+			if err != nil {
+				return err
+			}
+			if d = oldestNeverPairedDefault(views); d != nil {
+				reused = true
+				return nil
+			}
+			d, err = s.createInTx(ctx, tc, freeDefaultName(views))
+			return err
+		})
+		if (IsNameTakenError(err) || IsPublicIDTakenError(err)) && attempt < attempts {
 			continue
 		}
+		if IsPublicIDTakenError(err) {
+			span.RecordError(err)
+			return nil, false, s.unexpected(ctx, "device.CreateDefault: save", err, "project_id", tc.ProjectID)
+		}
 		if err != nil {
 			return nil, false, record(span, err)
 		}
-		return d, false, nil
+		span.SetAttributes(attribute.String("device.id", d.ID.String()), attribute.Bool("device.reused", reused))
+		return d, reused, nil
 	}
 }
 
@@ -165,7 +287,7 @@ func (s *Service) Resolve(ctx context.Context, publicID string) (*Device, error)
 	if d.ProjectID != tc.ProjectID {
 		return nil, record(span, &NotFoundError{ID: publicID})
 	}
-	return d, nil
+	return redactedDevice(ctx, d), nil
 }
 
 // Get returns one device of the caller's project with its session status.
@@ -181,7 +303,7 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (DeviceView, error) {
 	if err != nil {
 		return DeviceView{}, record(span, publicErr(err, d.PublicID))
 	}
-	return DeviceView{Device: d, Status: statuses[id]}, nil
+	return redactedView(ctx, DeviceView{Device: d, Status: statuses[id]}), nil
 }
 
 // Locate returns the caller's org's device whose public id is publicID, for callers that re-scope to the device's own project.
@@ -190,7 +312,7 @@ func (s *Service) Locate(ctx context.Context, publicID string) (*Device, error) 
 	defer span.End()
 
 	_, d, err := s.locatePublic(ctx, span, "device.Locate", publicID)
-	return d, err
+	return redactedDevice(ctx, d), err
 }
 
 // PublicIDs maps the caller's project's devices among ids to their public ids in one read, without loading session status.
@@ -276,6 +398,9 @@ func (s *Service) List(ctx context.Context) ([]DeviceView, error) {
 	out := make([]DeviceView, 0, len(ds))
 	for _, d := range ds {
 		out = append(out, DeviceView{Device: d, Status: statuses[d.ID]})
+	}
+	for k := range out {
+		out[k] = redactedView(ctx, out[k])
 	}
 	return out, nil
 }
@@ -381,6 +506,9 @@ func (s *Service) normalizePhones(values []string, prefix string) []string {
 
 // Delete forgets the WhatsApp session outside any transaction, then deletes the device; a Forget failure keeps the device.
 func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return err
+	}
 	ctx, span := startWithID(ctx, "device.Delete", id)
 	defer span.End()
 
@@ -408,23 +536,63 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 
 // StartLink starts a QR pairing attempt.
 func (s *Service) StartLink(ctx context.Context, id uuid.UUID) (LinkState, error) {
-	return s.linkVerb(ctx, "device.StartLink", id, func(ctx context.Context) (LinkState, error) { return s.sessions.Link(ctx, id) })
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return LinkState{}, err
+	}
+	return s.linkVerb(ctx, "device.StartLink", id, func(ctx context.Context) (LinkState, error) {
+		if err := s.spend(ctx, LinkRule(), id); err != nil {
+			return LinkState{}, err
+		}
+		if err := s.spendOrg(ctx); err != nil {
+			return LinkState{}, err
+		}
+		return s.sessions.Link(ctx, id)
+	})
 }
 
 // LinkWithPhone starts or reuses a pairing attempt and returns its pairing code.
 func (s *Service) LinkWithPhone(ctx context.Context, id uuid.UUID, number string) (LinkState, error) {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return LinkState{}, err
+	}
 	return s.linkVerb(ctx, "device.LinkWithPhone", id, func(ctx context.Context) (LinkState, error) {
+		target, err := phone.Normalize(number, s.defaultCC)
+		if err != nil {
+			if pe, ok := errors.AsType[*phone.InvalidError](err); ok {
+				return LinkState{}, &whatsapp.InvalidPhoneError{Reason: pe.Reason}
+			}
+			return LinkState{}, err
+		}
+		if err := s.spend(ctx, PairRule(), id); err != nil {
+			return LinkState{}, err
+		}
+		if err := s.spendOrg(ctx); err != nil {
+			return LinkState{}, err
+		}
+		if err := s.throttle.Spend(ctx, PairPhoneRule(), "phone:"+target); err != nil {
+			if le, ok := ratelimit.AsLimitedError(err); ok {
+				le.Message = "This number had too many pairing attempts. Try again later."
+			}
+			return LinkState{}, err
+		}
 		return s.sessions.LinkWithPhone(ctx, id, number)
 	})
 }
 
 // LinkState returns the current pairing attempt.
 func (s *Service) LinkState(ctx context.Context, id uuid.UUID) (LinkState, error) {
-	return s.linkVerb(ctx, "device.LinkState", id, func(ctx context.Context) (LinkState, error) { return s.sessions.LinkState(ctx, id) })
+	st, err := s.linkVerb(ctx, "device.LinkState", id, func(ctx context.Context) (LinkState, error) { return s.sessions.LinkState(ctx, id) })
+	if err == nil && tenant.SupportVisit(ctx) {
+		st.QR, st.PairingCode = "", ""
+	}
+	return st, err
 }
 
 // Unlink logs the device's WhatsApp account out and keeps the device.
 func (s *Service) Unlink(ctx context.Context, id uuid.UUID) error {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return err
+	}
 	ctx, span := startWithID(ctx, "device.Unlink", id)
 	defer span.End()
 
@@ -451,6 +619,18 @@ func (s *Service) linkVerb(ctx context.Context, op string, id uuid.UUID, fn func
 		return LinkState{}, record(span, publicErr(err, d.PublicID))
 	}
 	return st, nil
+}
+
+func (s *Service) spendOrg(ctx context.Context) error {
+	tc, err := tenant.From(ctx)
+	if err != nil {
+		return err
+	}
+	return s.throttle.Spend(ctx, LinkOrgRule(), "org:"+tc.OrgID.String())
+}
+
+func (s *Service) spend(ctx context.Context, r ratelimit.Rule, id uuid.UUID) error {
+	return s.throttle.Spend(ctx, r, ratelimit.PrincipalSubject(ctx)+":device:"+id.String())
 }
 
 // SECURITY: the store filters by org only, so the project check here is what keeps a sibling project's device out of reach.

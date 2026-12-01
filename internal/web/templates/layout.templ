@@ -50,6 +50,7 @@ templ Layout(d web.LayoutData) {
 						@numberAlertBanner(d)
 						<main id="main" tabindex="-1" class="w-full max-w-6xl flex-1 px-4 py-5 outline-none lg:px-8 lg:py-7">
 							@Breadcrumb(d)
+							@SupportBanner(d)
 							@pageNotices(d)
 							@d.Content
 						</main>
@@ -218,7 +219,7 @@ templ projectMenu(d web.LayoutData) {
 			}
 		}
 	} else {
-		if canCreateProject(d) {
+		if canLinkNewProject(d) {
 			<li class="menu-title flex h-8 justify-center px-3 py-0">{ d.Tr("common.project") }</li>
 			@menuLink(d.OrgPath("/projects/new"), "plus", d.Tr("nav.create_project"), false)
 		}
@@ -245,7 +246,9 @@ templ orgMenu(d web.LayoutData) {
 		@orgLinks(d, o.Slug)
 	} else {
 		<li class="menu-title mt-1 flex h-8 justify-center px-3 py-0">{ d.Tr("common.workspace") }</li>
-		@menuLink(d.Href("/orgs/new"), "plus", d.Tr("nav.create_organization"), false)
+		if orgCreateShown(d) && d.OrgCreateBlocked == "" {
+			@menuLink(d.Href("/orgs/new"), "plus", d.Tr("nav.create_organization"), false)
+		}
 	}
 }
 
@@ -254,6 +257,9 @@ templ orgLinks(d web.LayoutData, slug string) {
 	@menuLink(d.Href("/orgs/"+slug+"/members"), "users", d.Tr("nav.members"), d.ActiveNav.OrgKey == "members")
 	@menuLink(d.Href("/orgs/"+slug+"/invites"), "mail", d.Tr("nav.invites"), d.ActiveNav.OrgKey == "invites")
 	@menuLink(d.Href("/orgs/"+slug+"/apikeys"), "key", d.Tr("nav.apikeys"), d.ActiveNav.OrgKey == "apikeys")
+	if d.ActiveOrg != nil && d.ActiveOrg.CanManage {
+		@menuLink(d.Href("/orgs/"+slug+"/activity"), "clock", d.Tr("nav.activity"), d.ActiveNav.OrgKey == "activity")
+	}
 }
 
 const railRow = "btn-ghost h-11 min-h-11 w-full justify-start gap-2 border-0 px-3 text-sm font-normal [&::-webkit-details-marker]:hidden"

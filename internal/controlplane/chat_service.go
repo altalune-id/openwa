@@ -11,6 +11,7 @@ import (
 	"altalune.id/openwa/internal/chat"
 	"altalune.id/openwa/internal/device"
 	"altalune.id/openwa/internal/message"
+	"altalune.id/openwa/internal/org"
 	"altalune.id/openwa/internal/project"
 )
 
@@ -22,8 +23,8 @@ type ChatService struct {
 }
 
 // NewChatService binds the handler to its collaborators.
-func NewChatService(chats *chat.Service, messages *message.Service, devices *device.Service, projects *project.Service) *ChatService {
-	return &ChatService{chats: chats, messages: messages, scope: newMessagingScope(projects, devices)}
+func NewChatService(chats *chat.Service, messages *message.Service, devices *device.Service, projects *project.Service, orgs *org.Service) *ChatService {
+	return &ChatService{chats: chats, messages: messages, scope: newMessagingScope(orgs, projects, devices)}
 }
 
 func chatToProto(c *chat.Chat, devicePub string) *chatv1.Chat {

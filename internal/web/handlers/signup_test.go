@@ -26,7 +26,7 @@ func TestSignupHandler_GetSignup_RedirectsUnauth(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.Cfg.Mode = config.ModeCloud
-	h := handlers.NewSignupHandler(f.Deps, f.Users, f.Orgs, f.Projects)
+	h := handlers.NewSignupHandler(f.Deps, f.Users, f.Orgs, f.Projects, &stubSignupInvites{})
 	mux := http.NewServeMux()
 	h.Register(mux)
 
@@ -40,7 +40,7 @@ func TestSignupHandler_GetSignup_NotFoundOutsideCloud(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.Cfg.Mode = config.ModeSelfhosted
-	h := handlers.NewSignupHandler(f.Deps, f.Users, f.Orgs, f.Projects)
+	h := handlers.NewSignupHandler(f.Deps, f.Users, f.Orgs, f.Projects, &stubSignupInvites{})
 	mux := http.NewServeMux()
 	h.Register(mux)
 
@@ -59,7 +59,7 @@ func TestSignupHandler_GetSignup_RedirectsWhenAlreadyHasMembership(t *testing.T)
 	_, err = f.Orgs.Create(ctx, orgCreate("acme", "Acme", u.ID))
 	require.NoError(t, err)
 
-	h := handlers.NewSignupHandler(f.Deps, f.Users, f.Orgs, f.Projects)
+	h := handlers.NewSignupHandler(f.Deps, f.Users, f.Orgs, f.Projects, &stubSignupInvites{})
 	mux := http.NewServeMux()
 	h.Register(mux)
 
@@ -77,7 +77,7 @@ func TestSignupHandler_GetSignup_Renders(t *testing.T) {
 	u, err := f.Users.Create(ctx, user.CreateRequest{Email: "alice@example.com", Name: "Alice", Source: user.SourceOIDC})
 	require.NoError(t, err)
 
-	h := handlers.NewSignupHandler(f.Deps, f.Users, f.Orgs, f.Projects)
+	h := handlers.NewSignupHandler(f.Deps, f.Users, f.Orgs, f.Projects, &stubSignupInvites{})
 	mux := http.NewServeMux()
 	h.Register(mux)
 
@@ -96,7 +96,7 @@ func (f *handlerFixture) postSignup(t *testing.T, body string, p session.Princip
 	t.Helper()
 	f.Cfg.Mode = config.ModeCloud
 	mux := http.NewServeMux()
-	handlers.NewSignupHandler(f.Deps, f.Users, f.Orgs, f.Projects).Register(mux)
+	handlers.NewSignupHandler(f.Deps, f.Users, f.Orgs, f.Projects, &stubSignupInvites{}).Register(mux)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, f.authedRequest(t, http.MethodPost, "/signup/complete", body, p))
 	return rec

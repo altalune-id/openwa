@@ -79,10 +79,10 @@ func newFixture(t *testing.T) *handlerFixture {
 	users := user.NewService(userStore, user.GenesisConfig{}, discardLogger(), passthroughUnexpected())
 
 	orgStore := fakes.NewOrg()
-	orgs := org.NewService(orgStore, caps, discardLogger(), passthroughUnexpected())
+	orgs := org.NewService(orgStore, caps, discardLogger(), passthroughUnexpected(), fakes.UnitOfWork)
 
 	projStore := fakes.NewProject()
-	projects := project.NewService(projStore, discardLogger(), passthroughUnexpected())
+	projects := project.NewService(projStore, discardLogger(), passthroughUnexpected(), fakes.UnitOfWork)
 
 	todoStore := fakes.NewTodo()
 	todos := todo.NewService(todoStore, discardLogger(), passthroughUnexpected(), &fakes.Queue{})
@@ -123,6 +123,26 @@ func (f *handlerFixture) seedSession(t *testing.T, p session.Principal) string {
 }
 
 func (f *handlerFixture) authedRequest(t *testing.T, method, target string, body string, p session.Principal) *http.Request {
+	t.Helper()
+	f.ensureUser(t, p.UserID)
+	return f.sessionRequest(t, method, target, body, p)
+}
+
+func (f *handlerFixture) ensureUser(t *testing.T, id uuid.UUID) {
+	t.Helper()
+	if id == uuid.Nil {
+		return
+	}
+	if _, err := f.UserStore.ByID(context.Background(), id); err == nil {
+		return
+	}
+	u, err := user.New(id.String()+"@example.com", "Member", user.SourceOIDC)
+	require.NoError(t, err)
+	u.ID = id
+	require.NoError(t, f.UserStore.Save(context.Background(), u))
+}
+
+func (f *handlerFixture) sessionRequest(t *testing.T, method, target string, body string, p session.Principal) *http.Request {
 	t.Helper()
 	cookie := f.seedSession(t, p)
 	var r *http.Request
@@ -1124,7 +1144,7 @@ func TestInviteHandler_PostSend_HappyPath(t *testing.T) {
 	require.NoError(t, err)
 	_ = o
 
-	sendWorkflow := invite.NewSendWorkflow(f.InvStore, nopMailer{}, "http://localhost", discardLogger(), passthroughUnexpected())
+	sendWorkflow := invite.NewSendWorkflow(f.InvStore, nil, nopMailer{}, "http://localhost", discardLogger(), passthroughUnexpected())
 	invites := invite.NewService(f.InvStore, sendWorkflow, nil, true, discardLogger(), passthroughUnexpected())
 
 	h := handlers.NewInviteHandler(f.Deps, f.Orgs, invites)
@@ -1328,7 +1348,7 @@ func TestInviteHandler_ListShowsRelativeExpiry(t *testing.T) {
 	f := newFixture(t)
 	owner := uuid.New()
 	o := f.seedOrg(t, "acme", owner)
-	sendWorkflow := invite.NewSendWorkflow(f.InvStore, nopMailer{}, "http://localhost", discardLogger(), passthroughUnexpected())
+	sendWorkflow := invite.NewSendWorkflow(f.InvStore, nil, nopMailer{}, "http://localhost", discardLogger(), passthroughUnexpected())
 	invites := invite.NewService(f.InvStore, sendWorkflow, nil, true, discardLogger(), passthroughUnexpected())
 	_, err := invites.Send(setTenant(context.Background(), o.ID, owner), invite.SendRequest{Email: "x@y.z", Role: invite.RoleMember})
 	require.NoError(t, err)

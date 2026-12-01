@@ -39,6 +39,9 @@ func newOrgListCmd(bootServer ServerBootFn) *cobra.Command {
 				return err
 			}
 			defer func() { _ = s.Close() }()
+			if err := requireActive(cmd.Context(), s, p); err != nil {
+				return err
+			}
 
 			orgs, err := s.Orgs.List(cmd.Context(), p.UserID)
 			if err != nil {
@@ -79,6 +82,9 @@ func newOrgCreateCmd(bootServer ServerBootFn) *cobra.Command {
 				return err
 			}
 			defer func() { _ = s.Close() }()
+			if err := requireActive(cmd.Context(), s, p); err != nil {
+				return err
+			}
 
 			tc := tenant.Context{OrgID: p.OrgID, ProjectID: p.ProjectID, UserID: p.UserID}
 			ctx := tenant.Into(cmd.Context(), tc)

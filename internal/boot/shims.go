@@ -108,6 +108,14 @@ func (s orgStoreForOnboard) SystemOrg(ctx context.Context) (*user.OrgRef, error)
 	return orgRefForOnboard(o), nil
 }
 
+func (s orgStoreForOnboard) ByID(ctx context.Context, id uuid.UUID) (*user.OrgRef, error) {
+	o, err := s.store.ByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return orgRefForOnboard(o), nil
+}
+
 func (s orgStoreForOnboard) Save(ctx context.Context, o *user.OrgRef) error {
 	return s.store.Save(ctx, &org.Org{ID: o.ID, Slug: o.Slug, Name: o.Name, OwnerID: o.OwnerID, CreatedAt: o.CreatedAt, System: o.System})
 }
@@ -342,4 +350,31 @@ func (a apikeyDevices) DeviceIDs(ctx context.Context, publicIDs []string) (map[s
 
 func (a apikeyDevices) DevicePublicIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
 	return a.svc.PublicIDs(ctx, ids)
+}
+
+type staffDirectory struct {
+	orgs  *org.Service
+	store org.Store
+}
+
+func (d staffDirectory) IsStaff(ctx context.Context, userID uuid.UUID) (bool, error) {
+	return d.orgs.IsStaff(ctx, userID)
+}
+
+func (d staffDirectory) SystemOrgID(ctx context.Context) (uuid.UUID, error) {
+	o, err := d.store.SystemOrg(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return o.ID, nil
+}
+
+type keyCreatorRoles struct{ orgs *org.Service }
+
+func (k keyCreatorRoles) CreatorRole(ctx context.Context, orgID, userID uuid.UUID) (apikey.CreatorRole, error) {
+	st, err := k.orgs.CreatorStanding(ctx, orgID, userID)
+	if err != nil {
+		return apikey.CreatorRole{}, err
+	}
+	return apikey.CreatorRole{Member: st.Member, Manager: st.Member && st.Role.CanManage(), Suspended: st.Suspended}, nil
 }

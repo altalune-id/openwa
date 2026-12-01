@@ -7,21 +7,23 @@ import (
 	"github.com/google/uuid"
 
 	"altalune.id/openwa/internal/device"
+	"altalune.id/openwa/internal/org"
 	"altalune.id/openwa/internal/project"
 )
 
 type messagingScope struct {
+	orgs     *org.Service
 	projects *project.Service
 	devices  *device.Service
 }
 
-func newMessagingScope(projects *project.Service, devices *device.Service) messagingScope {
-	return messagingScope{projects: projects, devices: devices}
+func newMessagingScope(orgs *org.Service, projects *project.Service, devices *device.Service) messagingScope {
+	return messagingScope{orgs: orgs, projects: projects, devices: devices}
 }
 
 // SECURITY: the project goes through scopeToActiveProject, whose ReachesWholeProject refuses any device-bound key on this project-wide entry point, so an API key never leaves its own project and a bound key never runs a project-wide verb.
 func (s messagingScope) project(ctx context.Context, projectIDRaw string) (context.Context, error) {
-	return scopeToActiveProject(ctx, s.projects, projectIDRaw)
+	return scopeToActiveProject(ctx, s.orgs, s.projects, projectIDRaw)
 }
 
 func (s messagingScope) device(ctx context.Context, raw string) (uuid.UUID, error) {

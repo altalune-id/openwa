@@ -4,12 +4,15 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"altalune.id/openwa/internal/apperror"
+	"altalune.id/openwa/internal/limits"
+	"altalune.id/openwa/internal/platform/audit"
 	"altalune.id/openwa/internal/platform/tenant"
 )
 
@@ -27,6 +30,7 @@ type Policy struct {
 
 type orgStore interface {
 	SystemOrg(ctx context.Context) (*OrgRef, error)
+	ByID(ctx context.Context, id uuid.UUID) (*OrgRef, error)
 	Save(ctx context.Context, o *OrgRef) error
 	ListForUser(ctx context.Context, userID uuid.UUID) ([]*OrgRef, error)
 	MembershipOf(ctx context.Context, orgID, userID uuid.UUID) (*MembershipRef, error)
@@ -81,6 +85,13 @@ type InviteRef struct {
 	AcceptedAt *time.Time
 }
 
+// PendingInvite is a live invite for a signed-in email, with the inviting org's name.
+type PendingInvite struct {
+	ID      uuid.UUID
+	OrgName string
+	Role    string
+}
+
 // OnboardResult reports the org and project the caller should switch into.
 type OnboardResult struct {
 	OrgID     uuid.UUID
@@ -98,6 +109,27 @@ type OnboardWorkflow struct {
 	unexpected apperror.UnexpectedFunc
 	uow        tenant.UnitOfWork
 	now        func() time.Time
+	joins      JoinLimiter
+	counter    limits.MemberCounter
+	audit      audit.Recording
+}
+
+// WithOnboardAudit records each membership an accepted invite makes.
+func WithOnboardAudit(r audit.Recording) OnboardOption {
+	return func(w *OnboardWorkflow) { w.audit = r }
+}
+
+// JoinLimiter refuses a join past the person's org-membership limit or the org's seats.
+type JoinLimiter interface {
+	CheckJoin(ctx context.Context, c limits.MemberCounter, userID, orgID uuid.UUID, orgName string) error
+}
+
+// OnboardOption configures an OnboardWorkflow.
+type OnboardOption func(*OnboardWorkflow)
+
+// WithJoinLimits holds every accepted invite to the join limits.
+func WithJoinLimits(l JoinLimiter, c limits.MemberCounter) OnboardOption {
+	return func(w *OnboardWorkflow) { w.joins, w.counter = l, c }
 }
 
 // NewOnboardWorkflow constructs an OnboardWorkflow with typed dependencies.
@@ -110,8 +142,9 @@ func NewOnboardWorkflow(
 	log *slog.Logger,
 	unexpected apperror.UnexpectedFunc,
 	uow tenant.UnitOfWork,
+	opts ...OnboardOption,
 ) *OnboardWorkflow {
-	return &OnboardWorkflow{
+	w := &OnboardWorkflow{
 		users:      users,
 		orgs:       orgs,
 		projects:   projects,
@@ -122,6 +155,10 @@ func NewOnboardWorkflow(
 		uow:        uow,
 		now:        func() time.Time { return time.Now().UTC() },
 	}
+	for _, opt := range opts {
+		opt(w)
+	}
+	return w
 }
 
 // Onboard resolves (orgID, projectID) for the given user under the workflow's policy.
@@ -193,6 +230,9 @@ func (w *OnboardWorkflow) onboardCloud(ctx context.Context, userID uuid.UUID, us
 		return OnboardResult{}, &SignupRequiredError{UserID: userID.String(), Email: userEmail}
 	}
 	if err := w.acceptInvite(ctx, userID, inv); err != nil {
+		if limits.IsReachedError(err) {
+			return OnboardResult{}, &SignupRequiredError{UserID: userID.String(), Email: userEmail}
+		}
 		return OnboardResult{}, err
 	}
 	projectID, err := w.pickProject(ctx, inv.OrgID)
@@ -204,15 +244,24 @@ func (w *OnboardWorkflow) onboardCloud(ctx context.Context, userID uuid.UUID, us
 
 // SECURITY: an existing membership stays untouched; overwriting it would let an invite demote an owner.
 func (w *OnboardWorkflow) acceptInvite(ctx context.Context, userID uuid.UUID, inv *InviteRef) error {
-	return w.uow(tenant.WithOrg(ctx, inv.OrgID), func(ctx context.Context) error {
+	return w.uow(tenant.Into(ctx, tenant.Context{OrgID: inv.OrgID, UserID: userID}), func(ctx context.Context) error {
 		_, err := w.orgs.MembershipOf(ctx, inv.OrgID, userID)
 		if err != nil && !IsMembershipMissingError(err) {
 			return w.unexpected(ctx, "user.Onboard: membership lookup", err)
 		}
 		if err != nil {
+			if err := w.checkJoin(ctx, userID, inv.OrgID); err != nil {
+				return err
+			}
 			m := &MembershipRef{OrgID: inv.OrgID, UserID: userID, Role: inv.Role}
-			if err := w.orgs.SaveMembership(ctx, m); err != nil {
-				return w.unexpected(ctx, "user.Onboard: save membership", err)
+			err := w.audit.Do(ctx, func(ctx context.Context) (audit.Event, error) {
+				if err := w.orgs.SaveMembership(ctx, m); err != nil {
+					return audit.Event{}, w.unexpected(ctx, "user.Onboard: save membership", err)
+				}
+				return audit.Event{Action: "member.joined", TargetKind: "user", TargetID: userID.String(), Detail: map[string]string{"role": inv.Role}}, nil
+			})
+			if err != nil {
+				return err
 			}
 		}
 		now := w.now()
@@ -224,23 +273,44 @@ func (w *OnboardWorkflow) acceptInvite(ctx context.Context, userID uuid.UUID, in
 	})
 }
 
+func (w *OnboardWorkflow) checkJoin(ctx context.Context, userID, orgID uuid.UUID) error {
+	if w.joins == nil {
+		return nil
+	}
+	o, err := w.orgs.ByID(ctx, orgID)
+	if err != nil {
+		return w.unexpected(ctx, "user.Onboard: org lookup", err)
+	}
+	err = w.joins.CheckJoin(ctx, w.counter, userID, orgID, o.Name)
+	if err != nil && !limits.IsReachedError(err) {
+		return w.unexpected(ctx, "user.Onboard: join limits", err)
+	}
+	return err
+}
+
 func (w *OnboardWorkflow) findAnyPendingInvite(ctx context.Context, userEmail string) (*InviteRef, error) {
+	live, err := w.liveInvites(ctx, userEmail)
+	if err != nil || len(live) == 0 {
+		return nil, err
+	}
+	return live[0], nil
+}
+
+func (w *OnboardWorkflow) liveInvites(ctx context.Context, userEmail string) ([]*InviteRef, error) {
 	e := strings.ToLower(strings.TrimSpace(userEmail))
 	list, err := w.invites.ListPendingForEmail(ctx, e)
 	if err != nil {
 		return nil, w.unexpected(ctx, "user.Onboard: list invites for email", err)
 	}
 	now := w.now()
+	live := make([]*InviteRef, 0, len(list))
 	for _, inv := range list {
-		if inv.AcceptedAt != nil {
+		if inv.AcceptedAt != nil || now.After(inv.ExpiresAt) {
 			continue
 		}
-		if now.After(inv.ExpiresAt) {
-			continue
-		}
-		return inv, nil
+		live = append(live, inv)
 	}
-	return nil, nil
+	return live, nil
 }
 
 // SECURITY: the caller is mid-login and holds no tenant scope yet, so bind to the org being joined.
@@ -298,4 +368,42 @@ func SlugFromEmail(email, fallback string) string {
 		return fallback
 	}
 	return s
+}
+
+// PendingInvites lists the live invites addressed to email, oldest first.
+func (w *OnboardWorkflow) PendingInvites(ctx context.Context, email string) ([]PendingInvite, error) {
+	live, err := w.liveInvites(ctx, email)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PendingInvite, 0, len(live))
+	for _, inv := range live {
+		o, err := w.orgs.ByID(tenant.WithOrg(ctx, inv.OrgID), inv.OrgID)
+		if err != nil {
+			return nil, w.unexpected(ctx, "user.PendingInvites: org lookup", err, "org_id", inv.OrgID)
+		}
+		out = append(out, PendingInvite{ID: inv.ID, OrgName: o.Name, Role: inv.Role})
+	}
+	return out, nil
+}
+
+// AcceptPending accepts inviteID for userID when it is a live invite addressed to email.
+func (w *OnboardWorkflow) AcceptPending(ctx context.Context, userID uuid.UUID, email string, inviteID uuid.UUID) (OnboardResult, error) {
+	live, err := w.liveInvites(ctx, email)
+	if err != nil {
+		return OnboardResult{}, err
+	}
+	idx := slices.IndexFunc(live, func(inv *InviteRef) bool { return inv.ID == inviteID })
+	if idx < 0 {
+		return OnboardResult{}, &NotInvitedError{Email: email}
+	}
+	inv := live[idx]
+	if err := w.acceptInvite(ctx, userID, inv); err != nil {
+		return OnboardResult{}, err
+	}
+	projectID, err := w.pickProject(ctx, inv.OrgID)
+	if err != nil {
+		return OnboardResult{}, err
+	}
+	return OnboardResult{OrgID: inv.OrgID, ProjectID: projectID}, nil
 }

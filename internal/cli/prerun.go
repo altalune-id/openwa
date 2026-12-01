@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"altalune.id/openwa/internal/boot"
 	"altalune.id/openwa/internal/controlplane"
 	"altalune.id/openwa/internal/platform/config"
 )
@@ -23,6 +24,11 @@ func withPrincipal(cmd *cobra.Command) (Principal, error) {
 		return Principal{}, err
 	}
 	return resolveLocal(cmd)
+}
+
+// SECURITY: a local profile outlives a suspension, so every in-process command checks its person again.
+func requireActive(ctx context.Context, s *boot.Server, p Principal) error {
+	return s.Users.RequireActive(ctx, p.UserID)
 }
 
 func connFromCmd(cmd *cobra.Command, bootClient ClientBootFn) (*controlplane.Client, error) {

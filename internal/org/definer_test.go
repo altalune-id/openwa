@@ -225,8 +225,8 @@ func newDefinerService(t *testing.T, f *definerFixture) *org.Service {
 		return apperror.New("openwa.unexpected", msg, codes.Internal,
 			&apperrorv1.ErrorDetail{Code: "openwa.unexpected"}).WithCause(cause)
 	}
-	return org.NewService(f.store, capabilities.Capabilities{OrgCreation: true},
-		slog.New(slog.NewTextHandler(io.Discard, nil)), unexpected)
+	return org.NewService(f.store, capabilities.Capabilities{OrgCreation: true, SupportAccess: true},
+		slog.New(slog.NewTextHandler(io.Discard, nil)), unexpected, tenant.NewUnitOfWork(tenant.NewPgConn(f.appConn)))
 }
 
 func (f *definerFixture) assertOrgAndOwnerCommitted(t *testing.T, o *org.Org, ownerID uuid.UUID) {
@@ -399,4 +399,35 @@ func (f *definerFixture) assertConcurrentBootstrapsConverge(t *testing.T, sameSl
 	for _, owner := range owners {
 		f.assertOrgAndOwnerCommitted(t, results[0], owner)
 	}
+}
+
+// SECURITY: staff is exactly an owner or admin of the system org, on a deployment with support access; it runs as the NOBYPASSRLS app role from another org's scope.
+func TestIsStaff_OnlySystemOrgOwnerOrAdmin(t *testing.T) {
+	f := newDefinerFixture(t)
+	admin, member, outsider := uuid.New(), uuid.New(), uuid.New()
+	for _, id := range []uuid.UUID{admin, member, outsider} {
+		_, err := f.migDB.ExecContext(t.Context(),
+			"INSERT INTO public."+f.prefix+"users (id, email, name, avatar_url, is_admin, created_at, updated_at) VALUES ($1,$2,'','',false,$3,$3)",
+			id, id.String()+"@x.co", f.now)
+		require.NoError(t, err)
+	}
+	for id, role := range map[uuid.UUID]string{admin: "admin", member: "member"} {
+		_, err := f.migDB.ExecContext(t.Context(),
+			"INSERT INTO public."+f.prefix+"memberships (id, org_id, user_id, role, system, created_at) VALUES ($1,$2,$3,$4,false,$5)",
+			uuid.New(), f.orgID, id, role, f.now)
+		require.NoError(t, err)
+	}
+	cloud := newDefinerService(t, f)
+	elsewhere := tenant.Into(t.Context(), tenant.Context{OrgID: uuid.New(), UserID: outsider})
+
+	for id, want := range map[uuid.UUID]bool{f.userID: true, admin: true, member: false, outsider: false} {
+		got, err := cloud.IsStaff(elsewhere, id)
+		require.NoError(t, err)
+		require.Equal(t, want, got, "user %s", id)
+	}
+	selfhosted := org.NewService(f.store, capabilities.Capabilities{OrgCreation: true},
+		slog.New(slog.NewTextHandler(io.Discard, nil)), unexpectedForTest, tenant.NewUnitOfWork(tenant.NewPgConn(f.appConn)))
+	got, err := selfhosted.IsStaff(elsewhere, f.userID)
+	require.NoError(t, err)
+	require.False(t, got, "a deployment without support access has no staff")
 }

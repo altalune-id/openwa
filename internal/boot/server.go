@@ -28,10 +28,12 @@ import (
 	"altalune.id/openwa/internal/controlplane"
 	"altalune.id/openwa/internal/device"
 	"altalune.id/openwa/internal/invite"
+	"altalune.id/openwa/internal/limits"
 	"altalune.id/openwa/internal/message"
 	"altalune.id/openwa/internal/onboard"
 	"altalune.id/openwa/internal/org"
 	"altalune.id/openwa/internal/platform"
+	"altalune.id/openwa/internal/platform/audit"
 	"altalune.id/openwa/internal/platform/capabilities"
 	"altalune.id/openwa/internal/platform/config"
 	"altalune.id/openwa/internal/platform/db"
@@ -39,6 +41,7 @@ import (
 	"altalune.id/openwa/internal/platform/notify"
 	"altalune.id/openwa/internal/platform/outbox"
 	"altalune.id/openwa/internal/platform/queue"
+	"altalune.id/openwa/internal/platform/ratelimit/memory"
 	"altalune.id/openwa/internal/platform/session"
 	"altalune.id/openwa/internal/platform/tenant"
 	"altalune.id/openwa/internal/platform/tokens"
@@ -46,6 +49,7 @@ import (
 	"altalune.id/openwa/internal/todo"
 	"altalune.id/openwa/internal/user"
 	"altalune.id/openwa/internal/web"
+	webhandlers "altalune.id/openwa/internal/web/handlers"
 	"altalune.id/openwa/internal/webhook"
 	"altalune.id/openwa/internal/whatsapp"
 	"altalune.id/openwa/internal/whatsapp/meow"
@@ -97,6 +101,8 @@ type Server struct {
 	Messages   *message.Service
 
 	Onboard *user.OnboardWorkflow
+	Limits  *limits.Service
+	Audit   *audit.Recorder
 
 	Onboarded bool
 
@@ -204,23 +210,25 @@ func BootServer(ctx context.Context, cfg *config.Config, opts ...Option) (*Serve
 	outboxWaker := outbox.NewWaker()
 	mailWaker := mailqueue.NewWaker()
 	kernel := &platform.Kernel{
-		Pool:        pool,
-		PgConn:      pgConn,
-		Log:         log,
-		Reporter:    reporter,
-		Sessions:    sessions,
-		Sealer:      sl,
-		Verifier:    verifier,
-		Mail:        mail,
-		AltAuth:     altAuth,
-		StateSecret: stateSecret,
-		Tracer:      tp.Tracer("altalune.id/openwa"),
-		Meter:       mp.Meter("altalune.id/openwa"),
-		Notify:      sinks,
-		Nano:        nanoid.New,
-		Caps:        caps,
-		Outbox:      outbox.WakeOnEnqueue(outbox.NewStore(cfg.DB, pool, pgConn), outboxWaker),
-		MailQueue:   mailqueue.WakeOnEnqueue(mailqueue.NewStore(cfg.DB, pool, sl), mailWaker),
+		Pool:            pool,
+		PgConn:          pgConn,
+		Log:             log,
+		Reporter:        reporter,
+		Sessions:        sessions,
+		Sealer:          sl,
+		Verifier:        verifier,
+		Mail:            mail,
+		AltAuth:         altAuth,
+		StateSecret:     stateSecret,
+		Tracer:          tp.Tracer("altalune.id/openwa"),
+		Meter:           mp.Meter("altalune.id/openwa"),
+		Notify:          sinks,
+		Nano:            nanoid.New,
+		Caps:            caps,
+		Outbox:          outbox.WakeOnEnqueue(outbox.NewStore(cfg.DB, pool, pgConn), outboxWaker),
+		MailQueue:       mailqueue.WakeOnEnqueue(mailqueue.NewStore(cfg.DB, pool, sl), mailWaker),
+		RateLimit:       memory.New(0, memory.WithLogger(log)),
+		CredentialLimit: memory.New(0, memory.WithLogger(log), memory.WithFailOpen()),
 	}
 	for _, s := range sinks {
 		if c, ok := s.(io.Closer); ok {
@@ -294,6 +302,8 @@ func BootServer(ctx context.Context, cfg *config.Config, opts ...Option) (*Serve
 
 	sup := worker.New(log)
 	sup.Register(svcs.APIKeyUsage)
+	sup.Register(kernel.RateLimit)
+	sup.Register(credentialJanitor{kernel.CredentialLimit})
 	dispatch := o.dispatch
 	if dispatch.IdlePoll <= 0 {
 		dispatch.IdlePoll = cfg.Outbox.IdlePoll
@@ -391,7 +401,8 @@ func BootServer(ctx context.Context, cfg *config.Config, opts ...Option) (*Serve
 	}
 
 	webHandler, webRoutes := buildWebHandler(cfg, kernel, caps, log, reporter, healthOK,
-		svcs.Auth, svcs.Users, svcs.Orgs, svcs.Projects, svcs.Invites, svcs.Onboards,
+		svcs.Auth, svcs.Users, svcs.Orgs, svcs.Projects, svcs.Invites, svcs.Onboards, svcs.Onboard, svcs.Audit,
+		svcs.Audited, webhandlers.AdminDeps{Directory: svcs.UserStore, Limits: svcs.LimitStore, Suspender: svcs.Users, Mail: kernel.MailQueue},
 		svcs.APIKeys, svcs.Webhooks, svcs.Devices, svcs.Chats, svcs.Messages, svcs.Contacts, svcs.Alerts, svcs.Outages, required, gate.Complete, setup, apiHandler, dataHandler, mcpSurf, apiRes, bundle, defaultLoc, crossOrigin)
 
 	httpHandler := webHandler
@@ -427,6 +438,8 @@ func BootServer(ctx context.Context, cfg *config.Config, opts ...Option) (*Serve
 		Routes:             webRoutes,
 		SetupToken:         setup,
 		Onboard:            svcs.Onboard,
+		Limits:             svcs.Limits,
+		Audit:              svcs.Audit,
 		Web:                webHandler,
 		API:                apiSrv,
 		MCP:                mcpSurf.Server,

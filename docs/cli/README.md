@@ -22,7 +22,7 @@ R11: the CLI owns no verbs. What a command calls decides which credential it nee
 
 | Reaches                                    | Commands                                                                                                  | Credential                  |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------- | --------------------------- |
-| in-process services (`ServerBootFn`)       | `init`, `serve`, `migrate`, `scheduler`, `org`, `project`, `invite`, `auth login` (local)                 | local profile, or DB        |
+| in-process services (`ServerBootFn`)       | `init`, `serve`, `migrate`, `scheduler`, `admin limits`, `org`, `project`, `invite`, `auth login` (local) | local profile, or DB        |
 | control plane S2, Connect (`ClientBootFn`) | `device`, `send`, `chat`, `message`, `contact`, `group`, `auth whoami`, `auth login --url` (its `Whoami`) | profile token, or `--token` |
 | Othra, OAuth 2.0                           | `auth login --url` (RFC 8252 loopback), `auth logout` (RFC 7009), refreshes                               | native public client, PKCE  |
 | nothing but `config.Load`                  | `version`, `healthz`, `completion`                                                                        | none                        |
@@ -37,7 +37,7 @@ Args, flags and what each command prints: [`commands`](commands.md).
 
 ```
 openwa
-├─ Runtime   init · serve · migrate {up,status,down-to} · scheduler {list,run}
+├─ Runtime   init · serve · migrate {up,status,down-to} · scheduler {list,run} · admin limits {list,set,unset}
 ├─ Auth      auth {login,logout,whoami}
 ├─ Tenancy   org {list,create} · project {list,create} · invite {list,send,revoke}
 ├─ Domain    device {list,get,create,pair,logout,delete}                    control plane S2
@@ -54,7 +54,8 @@ Global flags, and how a token or a URL is resolved: [`resolution`](resolution.md
 ## Exit codes
 
 Source of truth: `internal/cli/exit.go`. `ExitCodeFor` maps the response's
-`apperror.AppError.GRPCCode()`; anything that is not an `AppError` returns `1`.
+`apperror.AppError.GRPCCode()`; anything that is not an `AppError` returns `1`. `LIM001` is the one
+code matched before its gRPC code.
 
 | Code | gRPC code            | Meaning                                           |
 | ---- | -------------------- | ------------------------------------------------- |
@@ -66,6 +67,8 @@ Source of truth: `internal/cli/exit.go`. `ExitCodeFor` maps the response's
 | `5`  | `NotFound`           | not found                                         |
 | `6`  | `AlreadyExists`      | conflict — already exists, or replayed key        |
 | `7`  | `FailedPrecondition` | onboarding required, stale version, draining      |
+| `8`  | `FailedPrecondition` | `LIM001`: a limit refused the create              |
+| `9`  | `ResourceExhausted`  | `RTL001` rate limit or a full queue; retry later  |
 
 `ExitUsage = 64` is declared but nothing returns it. A bad flag, a missing required flag or a
 mutually-exclusive pair exits `1` like any other error.

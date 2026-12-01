@@ -105,6 +105,29 @@ func (r *Org) ByID(_ context.Context, id uuid.UUID) (*org.Org, error) {
 	return &c, nil
 }
 
+func (r *Org) CountCreatedBy(_ context.Context, userID uuid.UUID) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var n int64
+	for _, o := range r.orgs {
+		if o.OwnerID == userID && !o.System {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (r *Org) IsStaff(_ context.Context, userID uuid.UUID) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, m := range r.memberships {
+		if o, ok := r.orgs[m.OrgID]; ok && o.System && m.UserID == userID && m.Role.CanManage() {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (r *Org) List(_ context.Context, userID uuid.UUID) ([]*org.Org, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -215,4 +238,16 @@ func (r *Org) RemoveMember(_ context.Context, orgID, userID uuid.UUID) error {
 		}
 	}
 	return &org.MembershipMissingError{OrgID: orgID.String(), UserID: userID.String()}
+}
+
+// CreatorStanding reports userID's seat in orgID; the fake knows no suspensions.
+func (r *Org) CreatorStanding(_ context.Context, orgID, userID uuid.UUID) (org.Standing, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, m := range r.memberships {
+		if m.OrgID == orgID && m.UserID == userID {
+			return org.Standing{Member: true, Role: m.Role}, nil
+		}
+	}
+	return org.Standing{}, nil
 }

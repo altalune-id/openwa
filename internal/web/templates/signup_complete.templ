@@ -2,8 +2,16 @@ package templates
 
 import "altalune.id/openwa/internal/web"
 
+// SignupInviteRow is one pending invite offered on /signup/complete; RoleKey is a translation key.
+type SignupInviteRow struct {
+	ID      string
+	OrgName string
+	RoleKey string
+}
+
 // SignupCompleteView backs the /signup/complete form; FieldErrors and Error hold translation keys.
 type SignupCompleteView struct {
+	Invites       []SignupInviteRow
 	Email         string
 	Name          string
 	WorkspaceName string
@@ -12,6 +20,7 @@ type SignupCompleteView struct {
 	PrivacyURL    string
 	FieldErrors   map[string]string
 	Error         string
+	ErrorText     string
 	ErrorCode     string
 }
 
@@ -25,11 +34,32 @@ func trKey(d web.LayoutData, key string) string {
 templ SignupCompletePage(d web.LayoutData, v SignupCompleteView) {
 	{{ nameField := FieldProps{ID: "signup-name", Label: d.Tr("signup.name_label"), Help: d.Tr("signup.name_hint"), Error: trKey(d, v.FieldErrors["workspace_name"]), Required: true} }}
 	<section class="mx-auto flex w-full max-w-xl flex-col gap-4 lg:gap-6">
+		if len(v.Invites) > 0 {
+			<div class="card border border-base-300 bg-base-100">
+				<div class="card-body gap-4 p-4 sm:p-6">
+					<h2 class="text-xl font-semibold text-balance">{ d.Tr("signup.invites_title") }</h2>
+					<p class="text-base-content/70">{ d.Tr("signup.invites_lead") }</p>
+					<ul class="flex flex-col gap-3">
+						for _, i := range v.Invites {
+							<li class="flex flex-wrap items-center justify-between gap-3">
+								<span class="min-w-0 break-words"><strong class="font-medium">{ i.OrgName }</strong> · { d.Tr(i.RoleKey) }</span>
+								<form method="post" action={ templ.SafeURL(d.Href("/signup/complete")) }>
+									<input type="hidden" name="invite_id" value={ i.ID }/>
+									<button type="submit" class="btn btn-primary whitespace-nowrap lg:btn-sm">{ d.Tr("signup.invite_accept") }</button>
+								</form>
+							</li>
+						}
+					</ul>
+				</div>
+			</div>
+		}
 		<form method="post" action={ templ.SafeURL(d.Href("/signup/complete")) } class="card border border-base-300 bg-base-100" novalidate>
 			<div class="card-body gap-4 p-4 sm:p-6">
 				<h1 class="text-2xl font-semibold text-balance">{ d.Tr("signup.title") }</h1>
 				<p class="text-base-content/70">{ d.Tr("signup.lead") }</p>
-				if v.Error != "" {
+				if v.ErrorText != "" {
+					@ErrorBanner(d, v.ErrorText, v.ErrorCode)
+				} else if v.Error != "" {
 					@ErrorBanner(d, d.Tr(v.Error), v.ErrorCode)
 				}
 				@FormField(d, nameField) {
@@ -47,18 +77,7 @@ templ SignupCompletePage(d web.LayoutData, v SignupCompleteView) {
 					<label for="signup-accept" class="label min-h-11 cursor-pointer gap-3 text-sm whitespace-normal text-base-content">
 						<input id="signup-accept" name="accept_terms" type="checkbox" value="1" required class="checkbox checkbox-sm"/>
 						<span>
-							{ d.Tr("welcome.accept_prefix") }
-							if v.TermsURL != "" {
-								<a href={ templ.SafeURL(v.TermsURL) } target="_blank" rel="noopener" class="link">{ d.Tr("welcome.terms_link") }</a>
-							}
-							if v.TermsURL != "" && v.PrivacyURL != "" {
-								{ " " }{ d.Tr("welcome.and") }{ " " }
-							}
-							if v.PrivacyURL != "" {
-								<a href={ templ.SafeURL(v.PrivacyURL) } target="_blank" rel="noopener" class="link">{ d.Tr("welcome.privacy_link") }</a>{ d.Tr("welcome.accept_suffix") }
-							} else {
-								{ d.Tr("welcome.accept_suffix") }
-							}
+							@termsAcceptLine(d, v.TermsURL, v.PrivacyURL)
 						</span>
 					</label>
 				}

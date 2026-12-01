@@ -307,3 +307,22 @@ func cloneOutboxEntry(e outbox.Entry) outbox.Entry {
 	e.Payload = slices.Clone(e.Payload)
 	return e
 }
+
+// PruneSettled drops the org's delivered and failed entries whose last attempt is before before.
+func (f *Outbox) PruneSettled(ctx context.Context, before time.Time) (int64, error) {
+	tc, err := tenant.From(ctx)
+	if err != nil {
+		return 0, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var n int64
+	for id, e := range f.byID {
+		if e.OrgID != tc.OrgID || e.Status == outbox.StatusPending || !e.NextAttemptAt.Before(before) {
+			continue
+		}
+		delete(f.byID, id)
+		n++
+	}
+	return n, nil
+}

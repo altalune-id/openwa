@@ -46,7 +46,12 @@ func (h *OrgHandler) GetNew(w http.ResponseWriter, r *http.Request) {
 		h.ErrorPageKey(w, r, http.StatusForbidden, "error.forbidden", nil)
 		return
 	}
-	Render(w, r, templates.OrgNewLayout(h.Layout(r, pageTitle(r, "nav.create_organization"), web.ActiveNav{Scope: web.NavScopeOrg}), templates.OrgNewView{Slug: slugs.Generate()}))
+	l := h.Layout(r, pageTitle(r, "nav.create_organization"), web.ActiveNav{Scope: web.NavScopeOrg})
+	if l.OrgCreateHidden {
+		http.Redirect(w, r, ResolveReturnTo(h.Cfg.HTTP.BasePath, "/orgs"), http.StatusSeeOther) //nolint:gosec // G710: destination sanitized via ResolveReturnTo → SanitizeReturnTo
+		return
+	}
+	Render(w, r, templates.OrgNewLayout(l, templates.OrgNewView{Slug: slugs.Generate(), Error: l.OrgCreateBlocked}))
 }
 
 // PostCreate handles POST /orgs (org creation is capability-gated).
@@ -190,7 +195,10 @@ func (h *OrgHandler) renderNewErr(w http.ResponseWriter, r *http.Request, slug, 
 		slug = slugs.Generate()
 	}
 	msg := err.Error()
+	limitMsg, isLimit := limitMessage(r.Context(), err)
 	switch {
+	case isLimit:
+		msg = limitMsg
 	case org.IsAlreadyExistsError(err):
 		msg = "Slug is already taken."
 	case org.IsCreationDisabledError(err):

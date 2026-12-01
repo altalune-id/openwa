@@ -36,15 +36,17 @@ In the Status column, `—` means registered but not yet constructed.
 
 ## USR — Users
 
-| Code     | Constant                            | Status             | Meaning                |
-| -------- | ----------------------------------- | ------------------ | ---------------------- |
-| `USR001` | `apperror.CodeUserNotFound`         | `NotFound`         | User Not Found         |
-| `USR002` | `apperror.CodeUserAlreadyExists`    | `AlreadyExists`    | User Already Exists    |
-| `USR003` | `apperror.CodeUserNotInvited`       | `PermissionDenied` | User Not Invited       |
-| `USR004` | `apperror.CodeUserInvalidEmail`     | `InvalidArgument`  | User Invalid Email     |
-| `USR005` | `apperror.CodeUserInvalidName`      | `InvalidArgument`  | User Invalid Name      |
-| `USR006` | `apperror.CodeUserEmailUnverified`  | `PermissionDenied` | User Email Unverified  |
-| `USR007` | `apperror.CodeUserIdentityConflict` | `PermissionDenied` | User Identity Conflict |
+| Code     | Constant                            | Status               | Meaning                |
+| -------- | ----------------------------------- | -------------------- | ---------------------- |
+| `USR001` | `apperror.CodeUserNotFound`         | `NotFound`           | User Not Found         |
+| `USR002` | `apperror.CodeUserAlreadyExists`    | `AlreadyExists`      | User Already Exists    |
+| `USR003` | `apperror.CodeUserNotInvited`       | `PermissionDenied`   | User Not Invited       |
+| `USR004` | `apperror.CodeUserInvalidEmail`     | `InvalidArgument`    | User Invalid Email     |
+| `USR005` | `apperror.CodeUserInvalidName`      | `InvalidArgument`    | User Invalid Name      |
+| `USR006` | `apperror.CodeUserEmailUnverified`  | `PermissionDenied`   | User Email Unverified  |
+| `USR007` | `apperror.CodeUserIdentityConflict` | `PermissionDenied`   | User Identity Conflict |
+| `USR008` | `apperror.CodeUserSuspended`        | `PermissionDenied`   | User Suspended         |
+| `USR009` | `apperror.CodeUserStaffProtected`   | `FailedPrecondition` | User Staff Protected   |
 
 ## ORG — Organizations
 
@@ -61,6 +63,7 @@ In the Status column, `—` means registered but not yet constructed.
 | `ORG009` | `apperror.CodeOrgSelfRemoval`       | `FailedPrecondition` | Org Self Removal       |
 | `ORG010` | `apperror.CodeOrgOwnerRemoval`      | `FailedPrecondition` | Org Owner Removal      |
 | `ORG011` | `apperror.CodeOrgManagerRequired`   | `PermissionDenied`   | Org Manager Required   |
+| `ORG012` | `apperror.CodeOrgChoiceRequired`    | `FailedPrecondition` | Org Choice Required    |
 
 ## PRJ — Projects
 
@@ -74,13 +77,15 @@ In the Status column, `—` means registered but not yet constructed.
 
 ## INV — Invites
 
-| Code     | Constant                         | Status               | Meaning             |
-| -------- | -------------------------------- | -------------------- | ------------------- |
-| `INV001` | `apperror.CodeInviteNotFound`    | `NotFound`           | Invite Not Found    |
-| `INV002` | `apperror.CodeInviteExpired`     | `FailedPrecondition` | Invite Expired      |
-| `INV003` | `apperror.CodeInviteAlreadyUsed` | `FailedPrecondition` | Invite Already Used |
-| `INV004` | `apperror.CodeInviteInvalidRole` | `InvalidArgument`    | Invite Invalid Role |
-| `INV005` | `apperror.CodeInviteDisabled`    | `FailedPrecondition` | Invite Disabled     |
+| Code     | Constant                           | Status               | Meaning               |
+| -------- | ---------------------------------- | -------------------- | --------------------- |
+| `INV001` | `apperror.CodeInviteNotFound`      | `NotFound`           | Invite Not Found      |
+| `INV002` | `apperror.CodeInviteExpired`       | `FailedPrecondition` | Invite Expired        |
+| `INV003` | `apperror.CodeInviteAlreadyUsed`   | `FailedPrecondition` | Invite Already Used   |
+| `INV004` | `apperror.CodeInviteInvalidRole`   | `InvalidArgument`    | Invite Invalid Role   |
+| `INV005` | `apperror.CodeInviteDisabled`      | `FailedPrecondition` | Invite Disabled       |
+| `INV006` | `apperror.CodeInviteOwnerRequired` | `PermissionDenied`   | Invite Owner Required |
+| `INV007` | `apperror.CodeInviteAlreadySent`   | `AlreadyExists`      | Invite Already Sent   |
 
 ## TDO — Todos
 
@@ -192,6 +197,7 @@ unmapped `GEN900` incident.
 | `APK012` | `apperror.CodeAPIKeyExpiryTooLong`      | `InvalidArgument`    | API Key Expiry Too Long      |
 | `APK013` | `apperror.CodeAPIKeyInvalidResource`    | `InvalidArgument`    | API Key Invalid Resource     |
 | `APK014` | `apperror.CodeAPIKeyDeviceBindingScope` | `InvalidArgument`    | API Key Device Binding Scope |
+| `APK015` | `apperror.CodeAPIKeyWiderThanCreator`   | `PermissionDenied`   | API Key Wider Than Creator   |
 
 ## WHK — Webhooks
 
@@ -252,6 +258,7 @@ unmapped `GEN900` incident.
 | `MSG009` | `apperror.CodeMessageMediaUnavailable` | `FailedPrecondition` | Message Media Unavailable  |
 | `MSG010` | `apperror.CodeMessageInvalidRetention` | `InvalidArgument`    | Message Invalid Retention  |
 | `MSG011` | `apperror.CodeMessageMediaFetch`       | `InvalidArgument`    | Message Media Fetch        |
+| `MSG012` | `apperror.CodeMessageQueueFull`        | `ResourceExhausted`  | Message Queue Full         |
 
 `MSG009` answers `410 Gone` on the data plane and the console media door: WhatsApp's CDN no longer holds the file. This applies to sent and received media alike.
 
@@ -281,3 +288,24 @@ unmapped `GEN900` incident.
 | `ALR005` | `apperror.CodeAlertNoRecipients`            | `FailedPrecondition` | Alert No Recipients             |
 | `ALR006` | `apperror.CodeAlertInvalidUnsubscribeToken` | `InvalidArgument`    | Alert Invalid Unsubscribe Token |
 | `ALR007` | `apperror.CodeAlertTooManyRecipients`       | `InvalidArgument`    | Alert Too Many Recipients       |
+
+## LIM — Limits
+
+| Code     | Constant                    | Status               | Meaning       |
+| -------- | --------------------------- | -------------------- | ------------- |
+| `LIM001` | `apperror.CodeLimitReached` | `FailedPrecondition` | Limit Reached |
+
+## SUP — Support visits
+
+| Code     | Constant                             | Status             | Meaning                 |
+| -------- | ------------------------------------ | ------------------ | ----------------------- |
+| `SUP001` | `apperror.CodeSupportReasonRequired` | `InvalidArgument`  | Support Reason Required |
+| `SUP004` | `apperror.CodeSupportReadOnly`       | `PermissionDenied` | Support Read Only       |
+
+## RTL — Rate limits
+
+| Code     | Constant                   | Status              | Meaning      |
+| -------- | -------------------------- | ------------------- | ------------ |
+| `RTL001` | `apperror.CodeRateLimited` | `ResourceExhausted` | Rate Limited |
+
+`RTL001` carries `Retry-After` in whole seconds: a Connect error header, a `429` header on the data plane, and the seconds in the MCP text.

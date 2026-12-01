@@ -54,6 +54,9 @@ func (s *Service) List(ctx context.Context, opts ListOpts) ([]*Contact, string, 
 	if _, err := tenant.From(ctx); err != nil {
 		return nil, "", err
 	}
+	if tenant.SupportVisit(ctx) {
+		opts.Search = ""
+	}
 	out, next, err := s.store.List(ctx, opts.WithDefaults())
 	if err != nil {
 		span.RecordError(err)
@@ -62,7 +65,7 @@ func (s *Service) List(ctx context.Context, opts ListOpts) ([]*Contact, string, 
 		}
 		return nil, "", s.unexpected(ctx, "contact.List: list", err)
 	}
-	return out, next, nil
+	return redacted(ctx, out...), next, nil
 }
 
 // Get returns the caller's project contact that jid names on deviceID.
@@ -84,7 +87,7 @@ func (s *Service) Get(ctx context.Context, deviceID uuid.UUID, jid string) (*Con
 	if c.OrgID != tc.OrgID || c.ProjectID != tc.ProjectID {
 		return nil, &NotFoundError{ID: jid}
 	}
-	return c, nil
+	return redacted(ctx, c)[0], nil
 }
 
 // UpsertFromEngine merges an engine contact update.

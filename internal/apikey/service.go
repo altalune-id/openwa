@@ -3,6 +3,7 @@ package apikey
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -14,8 +15,10 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"altalune.id/openwa/internal/apperror"
+	"altalune.id/openwa/internal/platform/audit"
 	"altalune.id/openwa/internal/platform/authn"
 	"altalune.id/openwa/internal/platform/publicid"
+	"altalune.id/openwa/internal/platform/ratelimit"
 	"altalune.id/openwa/internal/platform/session"
 	"altalune.id/openwa/internal/platform/tenant"
 )
@@ -58,6 +61,8 @@ type Service struct {
 
 	// Devices resolves device public ids; nil refuses every device id.
 	Devices DeviceResolver
+	// Audit records each mint, widening and revoke in the unit of work that saves it; the zero value records nothing.
+	Audit audit.Recording
 }
 
 // NewService binds the service to its dependencies.
@@ -145,10 +150,16 @@ func (s *Service) MintPersonal(ctx context.Context, name string, scopes []string
 
 func (s *Service) saveMinted(ctx context.Context, span trace.Span, tc tenant.Context, k *APIKey, plaintext string) (*APIKey, string, error) {
 	k.CreatedBy = tc.UserID
-	if saveErr := s.store.Save(ctx, k); saveErr != nil {
-		span.RecordError(saveErr)
-		return nil, "", s.unexpected(ctx, "apikey.Mint: save", saveErr,
-			"org_id", tc.OrgID, "project_id", tc.ProjectID)
+	err := s.Audit.Do(ctx, func(ctx context.Context) (audit.Event, error) {
+		if saveErr := s.store.Save(ctx, k); saveErr != nil {
+			span.RecordError(saveErr)
+			return audit.Event{}, s.unexpected(ctx, "apikey.Mint: save", saveErr,
+				"org_id", tc.OrgID, "project_id", tc.ProjectID)
+		}
+		return keyEvent("apikey.created", k), nil
+	})
+	if err != nil {
+		return nil, "", err
 	}
 	span.SetAttributes(attribute.String("apikey.id", k.ID.String()))
 	return k, plaintext, nil
@@ -242,8 +253,14 @@ func (s *Service) promote(ctx context.Context, id uuid.UUID, widen func(tenant.C
 	if err := widen(tc, k); err != nil {
 		return nil, err
 	}
-	if saveErr := s.store.Save(ctx, k); saveErr != nil {
-		return nil, s.unexpected(ctx, "apikey.promote: save", saveErr, "apikey_id", id)
+	err = s.Audit.Do(ctx, func(ctx context.Context) (audit.Event, error) {
+		if saveErr := s.store.Save(ctx, k); saveErr != nil {
+			return audit.Event{}, s.unexpected(ctx, "apikey.promote: save", saveErr, "apikey_id", id)
+		}
+		return keyEvent("apikey.granted", k), nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return k, nil
 }
@@ -263,11 +280,18 @@ func (s *Service) Revoke(ctx context.Context, id uuid.UUID) error {
 		now := s.now()
 		k.RevokedAt = &now
 	}
-	if saveErr := s.store.Save(ctx, k); saveErr != nil {
-		span.RecordError(saveErr)
-		return s.unexpected(ctx, "apikey.Revoke: save", saveErr, "apikey_id", id)
-	}
-	return nil
+	return s.Audit.Do(ctx, func(ctx context.Context) (audit.Event, error) {
+		if saveErr := s.store.Save(ctx, k); saveErr != nil {
+			span.RecordError(saveErr)
+			return audit.Event{}, s.unexpected(ctx, "apikey.Revoke: save", saveErr, "apikey_id", id)
+		}
+		return keyEvent("apikey.revoked", k), nil
+	})
+}
+
+func keyEvent(action string, k *APIKey) audit.Event {
+	return audit.Event{Action: action, TargetKind: "api_key", TargetID: k.ID.String(), ProjectID: k.ProjectID,
+		Detail: map[string]string{"name": k.Name, "kind": string(k.Kind), "scopes": strings.Join(k.Scopes, " ")}}
 }
 
 // SECURITY: the one gate every mint passes — who may mint the kind, never a retired scope, and a lifetime within MaxLifetime.
@@ -320,12 +344,26 @@ func requireMintable(scopes []string) error {
 	return nil
 }
 
-// SECURITY: the one owner rule, asked at mint and on every use — a member, or an owner or admin when the token holds an org-level scope.
+// SECURITY: the one owner rule, asked at mint and on every use — a member, and an owner or admin when the key holds an org-level scope; a key wider than its creator's role is *WiderThanCreatorError.
 func requireOwner(ctx context.Context, m Members, orgID, userID uuid.UUID, scopes []string) error {
-	if hasOrgLevelScope(scopes) {
-		return m.RequireManager(ctx, orgID, userID)
+	if err := m.RequireMember(ctx, orgID, userID); err != nil {
+		return err
 	}
-	return m.RequireMember(ctx, orgID, userID)
+	if !hasOrgLevelScope(scopes) {
+		return nil
+	}
+	err := m.RequireManager(ctx, orgID, userID)
+	if ae, ok := apperror.AsAppError(err); ok && ae.Code() == apperror.CodeOrgManagerRequired {
+		return &WiderThanCreatorError{}
+	}
+	return err
+}
+
+func withoutOrgLevelScopes(scopes []string) []string {
+	return slices.DeleteFunc(slices.Clone(scopes), func(sc string) bool {
+		level, ok := authn.LevelOf(sc)
+		return ok && level == authn.LevelOrg
+	})
 }
 
 func hasOrgLevelScope(scopes []string) bool {
@@ -371,12 +409,37 @@ type Authenticator struct {
 	store   Store
 	usage   *UsageWorker
 	scheme  Scheme
-	members Members
+	members CreatorRoles
+	log     *slog.Logger
 }
 
-// NewAuthenticator binds an Authenticator to its store, usage recorder, key scheme and the membership gate a personal token's owner is checked against on every use. usage may be nil.
-func NewAuthenticator(s Store, u *UsageWorker, scheme Scheme, members Members) *Authenticator {
-	return &Authenticator{store: s, usage: u, scheme: scheme, members: members}
+// CreatorRole is a key creator's standing in the key's org.
+type CreatorRole struct {
+	Member    bool
+	Manager   bool
+	Suspended bool
+}
+
+// CreatorRoles reads a key creator's standing in an org and whether they are suspended, in one lookup; a missing membership is a zero CreatorRole, not an error.
+type CreatorRoles interface {
+	CreatorRole(ctx context.Context, orgID, userID uuid.UUID) (CreatorRole, error)
+}
+
+// AuthenticatorOption configures an Authenticator.
+type AuthenticatorOption func(*Authenticator)
+
+// WithRefusalLog logs a warning each time a key is refused for its creator.
+func WithRefusalLog(log *slog.Logger) AuthenticatorOption {
+	return func(a *Authenticator) { a.log = log }
+}
+
+// NewAuthenticator binds an Authenticator to its store, usage recorder, key scheme and the membership gate a key's creator is checked against on every use. usage may be nil.
+func NewAuthenticator(s Store, u *UsageWorker, scheme Scheme, members CreatorRoles, opts ...AuthenticatorOption) *Authenticator {
+	a := &Authenticator{store: s, usage: u, scheme: scheme, members: members, log: slog.Default()}
+	for _, opt := range opts {
+		opt(a)
+	}
+	return a
 }
 
 // Scheme returns the key scheme this Authenticator resolves, so a surface gate never restates it.
@@ -455,6 +518,12 @@ func (a *Authenticator) resolve(ctx context.Context, raw string) (*APIKey, error
 		return nil, &authn.UnauthorizedError{}
 	}
 	if err := a.requireLiveOwner(ctx, k); err != nil {
+		if r, ok := errors.AsType[*creatorRefusal](err); ok {
+			a.log.WarnContext(ctx, "apikey: key refused for its creator", "key_id", k.ID.String(), "org_id", k.OrgID.String(), "reason", r.reason)
+			if r.suspended {
+				ratelimit.RefundAttempt(ctx)
+			}
+		}
 		return nil, ownerRefusal(err)
 	}
 	if a.usage != nil {
@@ -463,20 +532,44 @@ func (a *Authenticator) resolve(ctx context.Context, raw string) (*APIKey, error
 	return k, nil
 }
 
-// SECURITY: a personal token acts for its owner, so it stops the moment the owner leaves the org or loses the role an org-level scope needs.
+// SECURITY: every key acts for its creator. An org or project key needs a creator who still manages the org, whatever its scopes; a personal token needs a member, and a manager for an org-level scope. NOTE: an org or project key with no creator predates creators and keeps its scopes minus the org-level ones (owner decision 4).
 func (a *Authenticator) requireLiveOwner(ctx context.Context, k *APIKey) error {
-	if k.Kind != KindPersonal {
+	if k.CreatedBy == uuid.Nil && k.Kind != KindPersonal {
+		k.Scopes = withoutOrgLevelScopes(k.Scopes)
 		return nil
 	}
 	if a.members == nil || k.CreatedBy == uuid.Nil {
-		return &authn.UnauthorizedError{}
+		return &creatorRefusal{reason: "no creator"}
 	}
-	return requireOwner(tenant.WithOrg(ctx, k.OrgID), a.members, k.OrgID, k.CreatedBy, k.Scopes)
+	role, err := a.members.CreatorRole(tenant.WithOrg(ctx, k.OrgID), k.OrgID, k.CreatedBy)
+	switch {
+	case err != nil:
+		return err
+	case role.Suspended:
+		return &creatorRefusal{reason: "creator suspended", suspended: true}
+	case !role.Member:
+		return &creatorRefusal{reason: "creator not a member"}
+	case role.Manager:
+		return nil
+	case k.Kind != KindPersonal:
+		return &creatorRefusal{reason: "creator not a manager"}
+	case hasOrgLevelScope(k.Scopes):
+		return &creatorRefusal{reason: "scope wider than creator"}
+	}
+	return nil
 }
 
-// NOTE: a typed refusal (no membership, not a manager) is a 401; an untyped error is a store failure.
+// SECURITY: suspended marks a genuine key, which gives back the per-IP charge although its refusal stays a masked 401.
+type creatorRefusal struct {
+	reason    string
+	suspended bool
+}
+
+func (e *creatorRefusal) Error() string { return "apikey: refused for creator: " + e.reason }
+
+// NOTE: a creator refusal is a 401; any other error is a store failure.
 func ownerRefusal(err error) error {
-	if _, ok := apperror.AsAppError(err); ok || authn.IsUnauthorizedError(err) {
+	if _, ok := errors.AsType[*creatorRefusal](err); ok {
 		return &authn.UnauthorizedError{}
 	}
 	return &authn.UnavailableError{Cause: err}

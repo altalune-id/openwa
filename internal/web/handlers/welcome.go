@@ -1,13 +1,13 @@
 package handlers
 
 import (
-	"cmp"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
+	"altalune.id/openwa/internal/i18n"
 	"altalune.id/openwa/internal/platform/session"
 	"altalune.id/openwa/internal/user"
 	"altalune.id/openwa/internal/web"
@@ -58,22 +58,25 @@ func (h *WelcomeHandler) PostWelcome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	retTo := SanitizeReturnTo(r.PostForm.Get("return_to"))
+	tr := i18n.TranslatorFrom(r.Context())
 	askAccept := needsTerms(p, h.TermsUpdatedAt, h.Cfg.Compliance.RequireAcceptance)
 	askName := strings.TrimSpace(p.Name) == ""
 
 	if askAccept && r.PostForm.Get("accept_terms") != "1" {
-		Render(w, r, templates.WelcomeLayout(h.Base(r, pageTitle(r, "welcome.eyebrow")), h.view(p, retTo, "Please tick the box to continue.")))
+		Render(w, r, templates.WelcomeLayout(h.Base(r, pageTitle(r, "welcome.eyebrow")), h.view(p, retTo, tr.T("welcome.error_accept"))))
 		return
 	}
 	if askName {
 		name := strings.TrimSpace(r.PostForm.Get("name"))
 		if name == "" {
-			Render(w, r, templates.WelcomeLayout(h.Base(r, pageTitle(r, "welcome.eyebrow")), h.view(p, retTo, "Enter your display name.")))
+			Render(w, r, templates.WelcomeLayout(h.Base(r, pageTitle(r, "welcome.eyebrow")), h.view(p, retTo, tr.T("welcome.error_name"))))
 			return
 		}
 		if err := h.Users.Rename(r.Context(), p.UserID, name); err != nil {
 			h.LogErr("welcome: rename", err)
-			Render(w, r, templates.WelcomeLayout(h.Base(r, pageTitle(r, "welcome.eyebrow")), h.view(p, retTo, "Could not save your name.")))
+			v := h.view(p, retTo, tr.T("welcome.error_save_name"))
+			v.ServerError = true
+			Render(w, r, templates.WelcomeLayout(h.Base(r, pageTitle(r, "welcome.eyebrow")), v))
 			return
 		}
 		p.Name = name
@@ -81,7 +84,9 @@ func (h *WelcomeHandler) PostWelcome(w http.ResponseWriter, r *http.Request) {
 	if askAccept {
 		if err := h.Users.AcceptTerms(r.Context(), p.UserID); err != nil {
 			h.LogErr("welcome: accept terms", err)
-			Render(w, r, templates.WelcomeLayout(h.Base(r, pageTitle(r, "welcome.eyebrow")), h.view(p, retTo, "Could not record your acceptance.")))
+			v := h.view(p, retTo, tr.T("welcome.error_save_terms"))
+			v.ServerError = true
+			Render(w, r, templates.WelcomeLayout(h.Base(r, pageTitle(r, "welcome.eyebrow")), v))
 			return
 		}
 		p.TermsAcceptedAt = time.Now().UTC()
@@ -92,6 +97,8 @@ func (h *WelcomeHandler) PostWelcome(w http.ResponseWriter, r *http.Request) {
 	h.SetFlash(w, r, web.FlashOK, "flash.welcome_saved")
 	http.Redirect(w, r, ResolveReturnTo(h.Cfg.HTTP.BasePath, retTo), http.StatusSeeOther) //nolint:gosec // G710: return_to sanitized via ResolveReturnTo → SanitizeReturnTo
 }
+
+//i18n:use welcome.error_*
 
 func (h *WelcomeHandler) needsWelcome(p session.Principal) bool {
 	if needsTerms(p, h.TermsUpdatedAt, h.Cfg.Compliance.RequireAcceptance) {
@@ -108,13 +115,14 @@ func needsTerms(p session.Principal, since time.Time, required bool) bool {
 }
 
 func (h *WelcomeHandler) view(p session.Principal, retTo, errMsg string) templates.WelcomeView {
+	termsURL, privacyURL := h.legalURLs()
 	v := templates.WelcomeView{
 		Email:          p.Email,
 		Name:           p.Name,
 		AskDisplayName: strings.TrimSpace(p.Name) == "",
 		AskAccept:      needsTerms(p, h.TermsUpdatedAt, h.Cfg.Compliance.RequireAcceptance),
-		TermsURL:       h.termsURL(),
-		PrivacyURL:     h.privacyURL(),
+		TermsURL:       termsURL,
+		PrivacyURL:     privacyURL,
 		ReturnTo:       retTo,
 		Error:          errMsg,
 	}
@@ -122,14 +130,6 @@ func (h *WelcomeHandler) view(p session.Principal, retTo, errMsg string) templat
 		v.TermsChangedOn = h.TermsUpdatedAt.Format("2 Jan 2006")
 	}
 	return v
-}
-
-func (h *WelcomeHandler) termsURL() string {
-	return cmp.Or(strings.TrimSpace(h.Cfg.Compliance.TermsURL), web.Path(h.Cfg.HTTP.BasePath, "/terms"))
-}
-
-func (h *WelcomeHandler) privacyURL() string {
-	return cmp.Or(strings.TrimSpace(h.Cfg.Compliance.PrivacyURL), web.Path(h.Cfg.HTTP.BasePath, "/privacy"))
 }
 
 // WelcomeGate redirects a signed-in user to /welcome while they have no display name, or while compliance requires acceptance and their last acceptance predates termsUpdatedAt; a zero date gates first acceptance only.

@@ -54,6 +54,9 @@ func (s *Service) List(ctx context.Context, opts ListOpts) ([]*Chat, string, err
 	if _, err := tenant.From(ctx); err != nil {
 		return nil, "", err
 	}
+	if tenant.SupportVisit(ctx) {
+		opts.Search = ""
+	}
 	out, next, err := s.store.List(ctx, opts.WithDefaults())
 	if err != nil {
 		span.RecordError(err)
@@ -62,7 +65,7 @@ func (s *Service) List(ctx context.Context, opts ListOpts) ([]*Chat, string, err
 		}
 		return nil, "", s.unexpected(ctx, "chat.List: list", err)
 	}
-	return out, next, nil
+	return redacted(ctx, out...), next, nil
 }
 
 // Get returns one chat of the caller's project.
@@ -70,7 +73,11 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (*Chat, error) {
 	ctx, span := tracer.Start(ctx, "chat.Get")
 	defer span.End()
 	span.SetAttributes(attribute.String("chat.id", id.String()))
-	return s.load(ctx, span, "chat.Get", id)
+	c, err := s.load(ctx, span, "chat.Get", id)
+	if err != nil {
+		return nil, err
+	}
+	return redacted(ctx, c)[0], nil
 }
 
 // Resolve returns the caller's project chat whose public id is publicID; a malformed id is not found without a query.
@@ -95,7 +102,7 @@ func (s *Service) Resolve(ctx context.Context, publicID string) (*Chat, error) {
 	if c.OrgID != tc.OrgID || c.ProjectID != tc.ProjectID {
 		return nil, &NotFoundError{ID: publicID}
 	}
-	return c, nil
+	return redacted(ctx, c)[0], nil
 }
 
 // PublicIDs maps chat ids to their public ids in one store query, for list views.
@@ -191,6 +198,9 @@ func (s *Service) Touch(ctx context.Context, id uuid.UUID, at time.Time, preview
 
 // MarkRead clears the chat's unread counter.
 func (s *Service) MarkRead(ctx context.Context, id uuid.UUID) error {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return err
+	}
 	return s.mutate(ctx, "chat.MarkRead", id, func(c *Chat) bool {
 		if c.UnreadCount == 0 {
 			return false
@@ -202,6 +212,9 @@ func (s *Service) MarkRead(ctx context.Context, id uuid.UUID) error {
 
 // Archive hides the chat from the default inbox.
 func (s *Service) Archive(ctx context.Context, id uuid.UUID) error {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return err
+	}
 	return s.mutate(ctx, "chat.Archive", id, func(c *Chat) bool {
 		if c.Archived {
 			return false
@@ -353,6 +366,9 @@ func (s *Service) ListGroups(ctx context.Context, deviceID uuid.UUID) ([]GroupVi
 			out = append(out, GroupView{GroupInfo: GroupInfo{JID: c.JID, Name: c.Name}, ChatID: c.ID})
 		}
 	}
+	for i := range out {
+		out[i].GroupInfo = redactedGroup(ctx, out[i].GroupInfo)
+	}
 	return out, nil
 }
 
@@ -386,11 +402,14 @@ func (s *Service) GroupInfo(ctx context.Context, chatID uuid.UUID) (GroupInfo, e
 		span.RecordError(err)
 		return GroupInfo{}, s.pass(ctx, "chat.GroupInfo: engine", err)
 	}
-	return info, nil
+	return redactedGroup(ctx, info), nil
 }
 
 // JoinGroup joins by invite link and records the group's chat once the engine returns its JID.
 func (s *Service) JoinGroup(ctx context.Context, deviceID uuid.UUID, inviteLink string) (*Chat, error) {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return nil, err
+	}
 	ctx, span := tracer.Start(ctx, "chat.JoinGroup")
 	defer span.End()
 	jid, err := s.groups.Join(ctx, deviceID, inviteLink)
@@ -407,6 +426,9 @@ func (s *Service) JoinGroup(ctx context.Context, deviceID uuid.UUID, inviteLink 
 
 // LeaveGroup leaves through the engine first, then archives the chat.
 func (s *Service) LeaveGroup(ctx context.Context, chatID uuid.UUID) (*Chat, error) {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return nil, err
+	}
 	ctx, span := tracer.Start(ctx, "chat.LeaveGroup")
 	defer span.End()
 	c, err := s.groupChat(ctx, span, "chat.LeaveGroup", chatID)

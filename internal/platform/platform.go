@@ -17,6 +17,7 @@ import (
 	"altalune.id/openwa/internal/platform/mailqueue"
 	"altalune.id/openwa/internal/platform/outbox"
 	"altalune.id/openwa/internal/platform/queue"
+	"altalune.id/openwa/internal/platform/ratelimit/memory"
 	"altalune.id/openwa/internal/platform/sealer"
 	"altalune.id/openwa/internal/platform/session"
 	"altalune.id/openwa/internal/platform/tenant"
@@ -50,6 +51,10 @@ type Kernel struct {
 	MailQueue mailqueue.Store
 	// Queue is always non-nil: Disabled(log) when queue.enabled is false.
 	Queue *queue.Client
+	// RateLimit is the in-process store every rate limit counts in; it is also the janitor worker that sweeps it.
+	RateLimit *memory.Store
+	// CredentialLimit is the failed-credential gate's own store; it admits new IPs when full, so a flood of forged keys never locks out everyone.
+	CredentialLimit *memory.Store
 
 	closers []io.Closer
 }

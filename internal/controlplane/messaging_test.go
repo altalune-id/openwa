@@ -122,8 +122,8 @@ func newMsgHarnessAs(t *testing.T, key *apiKeyAs, deviceNames ...string) *msgHar
 	contacts := contact.NewService(fakes.NewContact(), log, reporter.Unexpected)
 	require.NoError(t, contacts.UpsertFromEngine(ctx, contact.ContactInput{DeviceID: devices[0].ID, JID: "628111@s.whatsapp.net", Phone: "628111", Name: "Budi"}))
 
-	orgSvc := org.NewService(fakes.NewOrg(), capabilities.Capabilities{OrgCreation: true}, log, reporter.Unexpected)
-	projectSvc := project.NewService(projs, log, reporter.Unexpected)
+	orgSvc := org.NewService(fakes.NewOrg(), capabilities.Capabilities{OrgCreation: true}, log, reporter.Unexpected, fakes.UnitOfWork)
+	projectSvc := project.NewService(projs, log, reporter.Unexpected, fakes.UnitOfWork)
 	p := session.Principal{
 		UserID: uuid.New(), Email: "a@b", ActiveOrgID: orgID, ActiveProjectID: proj.ID,
 		Scopes: []string{authn.ScopeMessagesRead, authn.ScopeMessagesWrite, authn.ScopeChatsRead, authn.ScopeChatsWrite, authn.ScopeContactsRead},

@@ -30,7 +30,8 @@ func newSmokeCfg(t *testing.T) *config.Config {
 func smokeCfgFor(t *testing.T, h *pgtest.Handle) *config.Config {
 	t.Helper()
 	return &config.Config{
-		Mode: config.ModeSelfhosted,
+		Mode:       config.ModeSelfhosted,
+		Compliance: config.ComplianceConfig{ContactEmail: "help@example.com"},
 		HTTP: config.HTTPConfig{
 			Addr:    "127.0.0.1:0",
 			BaseURL: "http://127.0.0.1",
@@ -55,7 +56,8 @@ func smokeCfgFor(t *testing.T, h *pgtest.Handle) *config.Config {
 			Driver: "console",
 			From:   "no-reply@example.com",
 		},
-		Security: config.SecurityConfig{EncryptionKey: testEncryptionKey},
+		Security:  config.SecurityConfig{EncryptionKey: testEncryptionKey},
+		RateLimit: config.RateLimitConfig{Enabled: true},
 	}
 }
 func TestBootServer_WiresEveryService(t *testing.T) {

@@ -13,6 +13,7 @@ import (
 	"altalune.id/openwa/internal/platform/session"
 	"altalune.id/openwa/internal/user"
 	"altalune.id/openwa/internal/web/handlers"
+	"altalune.id/openwa/reqid"
 )
 
 func gateStatus(t *testing.T, required bool, since time.Time, accepted time.Time, path string) (int, string) {
@@ -152,4 +153,49 @@ func TestWelcome_NameSubmitClearsTheGateWithoutTerms(t *testing.T) {
 	assert.Equal(t, "Alice", sp.Name)
 	code, _ := gateStatusFor(t, false, time.Time{}, sp, "/orgs")
 	assert.Equal(t, http.StatusTeapot, code, "after naming, the gate lets the user through")
+}
+
+func TestWelcome_ValidationErrorIsAPlainAlert(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.Cfg.Compliance.RequireAcceptance = true
+	mux := http.NewServeMux()
+	handlers.NewWelcomeHandler(f.Deps, f.Users).Register(mux)
+	for _, tc := range []struct {
+		name, form, key string
+		p               session.Principal
+	}{
+		{"terms unticked", "return_to=/orgs", "welcome.error_accept", session.Principal{UserID: uuid.New(), Email: "a@b.co", Name: "A"}},
+		{"name blank", "accept_terms=1&name=+&return_to=/orgs", "welcome.error_name", session.Principal{UserID: uuid.New(), Email: "a@b.co"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := f.authedRequest(t, http.MethodPost, "/welcome", tc.form, tc.p)
+			req = req.WithContext(reqid.WithContext(req.Context(), "req-123"))
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			require.Equal(t, http.StatusOK, rec.Code)
+			body := rec.Body.String()
+			assert.Contains(t, body, tc.key)
+			assert.NotContains(t, body, "req-123", "a validation error carries no reference")
+			assert.NotContains(t, body, "error.request_id")
+		})
+	}
+}
+
+func TestWelcome_TermsOnlyStepHasItsOwnHeading(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.Cfg.Compliance.RequireAcceptance = true
+	mux := http.NewServeMux()
+	handlers.NewWelcomeHandler(f.Deps, f.Users).Register(mux)
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, f.authedRequest(t, http.MethodGet, "/welcome", "", session.Principal{UserID: uuid.New(), Email: "a@b.co", Name: "A"}))
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), "welcome.title_terms")
+
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, f.authedRequest(t, http.MethodGet, "/welcome", "", session.Principal{UserID: uuid.New(), Email: "a@b.co"}))
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "welcome.title_terms", "asking for a name keeps the setup heading")
 }

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"altalune.id/openwa/internal/i18n"
 	"altalune.id/openwa/internal/platform/capabilities"
@@ -55,12 +56,13 @@ type ActiveNav struct {
 
 // ActiveOrg is what the org switcher pill and menu heading show.
 type ActiveOrg struct {
-	ID        string
-	Slug      string
-	Name      string
-	Role      string
-	System    bool
-	CanManage bool
+	ID                   string
+	Slug                 string
+	Name                 string
+	Role                 string
+	System               bool
+	CanManage            bool
+	ProjectCreateBlocked string
 }
 
 // ActiveProject is what the project switcher pill and sidebar heading show.
@@ -72,19 +74,25 @@ type ActiveProject struct {
 
 // LayoutData is the shape every page-level templ component receives.
 type LayoutData struct {
-	Title     string
-	BasePath  string
-	BaseURL   string
-	Version   string
-	BrandName string
-	Caps      capabilities.Capabilities
-	Principal *session.Principal
-	Flash     *FlashMessage
-	Content   templ.Component
+	Title            string
+	BasePath         string
+	BaseURL          string
+	Version          string
+	BrandName        string
+	Caps             capabilities.Capabilities
+	OrgCreateBlocked string
+	OrgCreateHidden  bool
+	Principal        *session.Principal
+	Flash            *FlashMessage
+	Content          templ.Component
 	// Dialogs renders in the body-level dialog host, outside every swap target.
-	Dialogs       templ.Component
-	ActiveOrg     *ActiveOrg
-	OtherOrgs     []ActiveOrg
+	Dialogs   templ.Component
+	ActiveOrg *ActiveOrg
+	OtherOrgs []ActiveOrg
+	// Support is the open staff support visit the banner shows; nil outside one.
+	Support *SupportBanner
+	// Staff shows the Platform entry that leads to /admin.
+	Staff         bool
 	ActiveProject *ActiveProject
 	OtherProjects []ActiveProject
 	ActiveNav     ActiveNav
@@ -293,4 +301,12 @@ func WithDialogs(d LayoutData, c templ.Component) LayoutData {
 func WithContent(d LayoutData, c templ.Component) LayoutData {
 	d.Content = c
 	return d
+}
+
+// SupportBanner is what the support-visit banner shows.
+type SupportBanner struct {
+	OrgName string
+	OrgSlug string
+	Reason  string
+	Until   time.Time
 }

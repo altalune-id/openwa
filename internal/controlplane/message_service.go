@@ -30,7 +30,7 @@ type MessageService struct {
 
 // NewMessageService binds the handler to its collaborators.
 func NewMessageService(messages *message.Service, chats *chat.Service, devices *device.Service, projects *project.Service, orgs *org.Service, baseURL string, log *slog.Logger) *MessageService {
-	return &MessageService{log: log, messages: messages, chats: chats, scope: newMessagingScope(projects, devices), projects: projects, orgs: orgs, baseURL: baseURL}
+	return &MessageService{log: log, messages: messages, chats: chats, scope: newMessagingScope(orgs, projects, devices), projects: projects, orgs: orgs, baseURL: baseURL}
 }
 
 // Send queues one message through the request's device, or the project's only device.

@@ -1,6 +1,7 @@
 package templates
 
 import (
+	"strconv"
 	"time"
 
 	"altalune.id/openwa/internal/web"
@@ -13,10 +14,17 @@ type InviteRow struct {
 	ExpiresAt time.Time
 }
 
+type SeatsView struct {
+	Used, Max, Pending int64
+}
+
 type InvitesView struct {
+	Seats        *SeatsView
+	SeatsBlocked string
 	OrgSlug   string
 	Invites   []InviteRow
 	CanManage bool
+	CanInviteOwner bool
 	Disabled  bool
 	Error     string
 	ErrorCode string
@@ -25,6 +33,10 @@ type InvitesView struct {
 templ InvitesPage(d web.LayoutData, v InvitesView) {
 	<section>
 		@PageHeader(d, PageHeaderProps{Title: d.Tr("invites.title"), Subtitle: d.Tr("invites.subtitle")})
+		if v.Seats != nil {
+			{{ used, limit, pending := strconv.FormatInt(v.Seats.Used, 10), strconv.FormatInt(v.Seats.Max, 10), strconv.FormatInt(v.Seats.Pending, 10) }}
+			<p class="mb-4 text-sm text-base-content/70" data-seats={ used + "/" + limit + "/" + pending }>{ d.TrN("limits.seats", int(v.Seats.Max), "Used", used, "Max", limit, "Pending", pending) }</p>
+		}
 		if v.Disabled {
 			<div role="status" class="alert alert-soft alert-warning mb-6 text-sm">{ d.Tr("invites.disabled_banner") }</div>
 		}
@@ -59,7 +71,9 @@ templ InvitesPage(d web.LayoutData, v InvitesView) {
 				}
 			}
 		}
-		if v.CanManage && !v.Disabled {
+		if v.CanManage && !v.Disabled && v.SeatsBlocked != "" {
+			<div data-limit-blocked role="status" class="alert alert-soft alert-warning mt-8 text-sm">{ v.SeatsBlocked }</div>
+		} else if v.CanManage && !v.Disabled {
 			{{ emailField := FieldProps{ID: "invite-email", Label: d.Tr("invites.form_email"), Required: true} }}
 			{{ roleField := FieldProps{ID: "invite-role", Label: d.Tr("invites.form_role"), Required: true} }}
 			<div class="mt-8">
@@ -72,6 +86,9 @@ templ InvitesPage(d web.LayoutData, v InvitesView) {
 							<select name="role" class={ InputClass() } { InputAttrs(roleField)... }>
 								<option value="member">{ d.Tr("invites.role_member") }</option>
 								<option value="admin">{ d.Tr("invites.role_admin") }</option>
+								if v.CanInviteOwner {
+									<option value="owner">{ d.Tr("invites.role_owner") }</option>
+								}
 							</select>
 						}
 						@AppButton(ButtonProps{Kind: ButtonPrimary, Type: "submit", Icon: "send", Label: d.Tr("invites.submit")})

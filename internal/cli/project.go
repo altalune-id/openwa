@@ -39,6 +39,9 @@ func newProjectListCmd(bootServer ServerBootFn) *cobra.Command {
 				return err
 			}
 			defer func() { _ = s.Close() }()
+			if err := requireActive(cmd.Context(), s, p); err != nil {
+				return err
+			}
 
 			tc := tenant.Context{OrgID: p.OrgID, ProjectID: p.ProjectID, UserID: p.UserID}
 			ctx := tenant.Into(cmd.Context(), tc)
@@ -81,6 +84,9 @@ func newProjectCreateCmd(bootServer ServerBootFn) *cobra.Command {
 				return err
 			}
 			defer func() { _ = s.Close() }()
+			if err := requireActive(cmd.Context(), s, p); err != nil {
+				return err
+			}
 
 			tc := tenant.Context{OrgID: p.OrgID, ProjectID: p.ProjectID, UserID: p.UserID}
 			ctx := tenant.Into(cmd.Context(), tc)

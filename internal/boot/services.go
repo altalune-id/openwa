@@ -20,14 +20,17 @@ import (
 	"altalune.id/openwa/internal/device"
 	i18npkg "altalune.id/openwa/internal/i18n"
 	"altalune.id/openwa/internal/invite"
+	"altalune.id/openwa/internal/limits"
 	"altalune.id/openwa/internal/message"
 	"altalune.id/openwa/internal/onboard"
 	"altalune.id/openwa/internal/org"
 	"altalune.id/openwa/internal/password"
 	"altalune.id/openwa/internal/platform"
+	"altalune.id/openwa/internal/platform/audit"
 	"altalune.id/openwa/internal/platform/authn"
 	"altalune.id/openwa/internal/platform/capabilities"
 	"altalune.id/openwa/internal/platform/config"
+	"altalune.id/openwa/internal/platform/ratelimit"
 	"altalune.id/openwa/internal/platform/tenant"
 	"altalune.id/openwa/internal/platform/tokens"
 	"altalune.id/openwa/internal/project"
@@ -43,6 +46,10 @@ const apiKeyUsageFlushInterval = 30 * time.Second
 
 // Services is every domain store, service and workflow the composition root wires.
 type Services struct {
+	Audit        *audit.Recorder
+	Audited      audit.Recording
+	Limits       *limits.Service
+	LimitStore   limits.Store
 	UserStore    user.Store
 	OrgStore     org.Store
 	ProjectStore project.Store
@@ -74,7 +81,8 @@ type Services struct {
 
 	Onboard *user.OnboardWorkflow
 
-	Authn       authn.Chain
+	Authn       authn.Authenticator
+	Throttle    *ratelimit.Throttle
 	KeyAuthn    *apikey.Authenticator
 	APIKeys     *apikey.Service
 	APIKeyUsage *apikey.UsageWorker
@@ -94,14 +102,19 @@ func buildServices(cfg *config.Config, k *platform.Kernel, caps capabilities.Cap
 	inviteStore := invite.NewStore(cfg.DB, pool, pgConn)
 	onboardStore := onboard.NewStore(cfg.DB, pool)
 
-	orgs := org.NewService(orgStore, caps, log, reporter.Unexpected)
-	projects := project.NewService(projectStore, log, reporter.Unexpected)
+	uow := tenant.NewUnitOfWork(pgConn)
+	throttle := newThrottle(cfg, k)
+	limitStore := limits.NewStore(cfg.DB, pool)
+	limitSvc := limits.NewService(limitStore, cfg.Mode, limits.WithContact(cfg.Compliance.ContactEmail))
+	auditRec := audit.NewRecorder(cfg.DB, pool, pgConn)
+	audited := audit.Recording{UoW: uow, Rec: auditRec}
+	orgs := org.NewService(orgStore, caps, log, reporter.Unexpected, uow, org.WithLimits(limitSvc), org.WithAudit(audited))
+	projects := project.NewService(projectStore, log, reporter.Unexpected, uow, project.WithLimits(limitSvc))
 	todos := todo.NewService(todoStore, log, reporter.Unexpected, k.Queue)
 	onboards := onboard.NewService(onboardStore, log, reporter.Unexpected)
-	uow := tenant.NewUnitOfWork(pgConn)
 	webhookStore := webhook.NewStore(cfg.DB, pool, pgConn)
 	hookDevices := &webhookDevices{}
-	webhooks := webhook.NewService(webhookStore, log, reporter.Unexpected, k.Sealer, k.Outbox, projectSlugs{svc: projects}, hookDevices, webhookServiceOptions(cfg)...)
+	webhooks := webhook.NewService(webhookStore, log, reporter.Unexpected, k.Sealer, k.Outbox, projectSlugs{svc: projects}, hookDevices, append(webhookServiceOptions(cfg), webhook.WithAudit(audited))...)
 	posts := blog.NewService(blog.NewStore(cfg.DB, pool, pgConn), log, reporter.Unexpected, uow, webhooks)
 	categories := category.NewService(category.NewStore(cfg.DB, pool, pgConn), log, reporter.Unexpected)
 	tags := tag.NewService(tag.NewStore(cfg.DB, pool, pgConn), log, reporter.Unexpected)
@@ -134,7 +147,7 @@ func buildServices(cfg *config.Config, k *platform.Kernel, caps capabilities.Cap
 	whatsappSvc := whatsapp.NewService(waStore, log, reporter.Unexpected, uow,
 		runtime, webhooks, deviceDescriber{store: deviceStore}, time.Now)
 	runtime.Subscribe(whatsappSvc)
-	devices := device.NewService(deviceStore, log, reporter.Unexpected, uow, deviceSessions{svc: whatsappSvc}, cfg.WhatsApp.DefaultCountryCode)
+	devices := device.NewService(deviceStore, log, reporter.Unexpected, uow, deviceSessions{svc: whatsappSvc}, cfg.WhatsApp.DefaultCountryCode, device.WithLimits(limitSvc), device.WithThrottle(throttle))
 	hookDevices.svc = devices
 
 	chats := chat.NewService(chat.NewStore(cfg.DB, pool, pgConn), log, reporter.Unexpected, uow, groupsForChat{wa: whatsappSvc, devices: deviceStore})
@@ -146,7 +159,7 @@ func buildServices(cfg *config.Config, k *platform.Kernel, caps capabilities.Cap
 		Contacts:  contactsForMessage{svc: contacts},
 		Transport: transport,
 		Media:     message.NewWAMedia(transport, message.DefaultMediaConcurrency, cfg.WhatsApp.MediaMaxBytes),
-		Fetcher:   newMediaFetcher(cfg.WhatsApp.MediaMaxBytes),
+		Fetcher:   newMediaFetcher(cfg.WhatsApp.MediaMaxBytes, mediaFetchSlots),
 		Waker:     runtime,
 		Webhooks:  webhooks,
 		Tenants:   tenantsForMessage{orgs: orgStore, projects: projectStore},
@@ -155,6 +168,7 @@ func buildServices(cfg *config.Config, k *platform.Kernel, caps capabilities.Cap
 		MaxMediaBytes: cfg.WhatsApp.MediaMaxBytes,
 		RetentionDays: cfg.Retention.MessageDays,
 		StaleAfter:    whatsapp.StaleAfter(cfg.WhatsApp.SendSpacingMax),
+		Throttle:      throttle,
 	})
 	// NOTE: both setters are set-once and run before Runtime.Run and sup.Register, so the fields they write are never raced.
 	if err := runtime.SetOutbound(outboundForRuntime{svc: messages}); err != nil {
@@ -168,10 +182,15 @@ func buildServices(cfg *config.Config, k *platform.Kernel, caps capabilities.Cap
 
 	sendWorkflow := invite.NewSendWorkflow(
 		inviteStore,
+		orgStoreForInvite{store: orgStore},
 		mail,
 		strings.TrimRight(cfg.HTTP.BaseURL, "/")+cfg.HTTP.BasePath,
 		log,
 		reporter.Unexpected,
+		invite.WithSendUnitOfWork(uow),
+		invite.WithSendLimits(limitSvc, orgs),
+		invite.WithSendAudit(audited),
+		invite.WithSendCap(auditRec),
 	)
 	acceptWorkflow := invite.NewAcceptWorkflow(
 		inviteStore,
@@ -180,8 +199,10 @@ func buildServices(cfg *config.Config, k *platform.Kernel, caps capabilities.Cap
 		log,
 		reporter.Unexpected,
 		uow,
+		invite.WithAcceptLimits(limitSvc, orgs),
+		invite.WithAcceptAudit(audited),
 	)
-	invites := invite.NewService(inviteStore, sendWorkflow, acceptWorkflow, invitesEnabled, log, reporter.Unexpected)
+	invites := invite.NewService(inviteStore, sendWorkflow, acceptWorkflow, invitesEnabled, log, reporter.Unexpected, invite.WithRevokeAudit(audited))
 
 	users := user.NewService(
 		userStore,
@@ -189,6 +210,7 @@ func buildServices(cfg *config.Config, k *platform.Kernel, caps capabilities.Cap
 		log,
 		reporter.Unexpected,
 		user.WithInviteFinder(invites),
+		user.WithSuspension(staffDirectory{orgs: orgs, store: orgStore}, audited, cfg.Compliance.ContactEmail),
 	)
 
 	onboardWorkflow := user.NewOnboardWorkflow(
@@ -200,6 +222,8 @@ func buildServices(cfg *config.Config, k *platform.Kernel, caps capabilities.Cap
 		log,
 		reporter.Unexpected,
 		uow,
+		user.WithJoinLimits(limitSvc, orgs),
+		user.WithOnboardAudit(audited),
 	)
 
 	genesisHash, err := hashGenesisPassword(cfg.Genesis.Password)
@@ -220,6 +244,7 @@ func buildServices(cfg *config.Config, k *platform.Kernel, caps capabilities.Cap
 
 	oidcOpts := []auth.OIDCOption{
 		auth.WithSignupRequired(user.IsSignupRequiredError),
+		auth.WithOIDCGate(users.RequireActive),
 	}
 	if cfg.Mode == config.ModeSelfhosted {
 		oidcOpts = append(oidcOpts, auth.WithAllowSignup(func(ctx context.Context, email string) error {
@@ -249,13 +274,17 @@ func buildServices(cfg *config.Config, k *platform.Kernel, caps capabilities.Cap
 		oidcOpts...,
 	)
 
-	auths := auth.NewService(local, oidcLogin, log, reporter.Unexpected)
+	auths := auth.NewService(local, oidcLogin, log, reporter.Unexpected,
+		auth.WithSignInGate(users.RequireActive),
+		auth.WithSignInStamp(users.StampSignIn))
 
 	keyStore := apikey.NewStore(cfg.DB, pool, pgConn)
 	keyUsage := apikey.NewUsageWorker(keyStore, apiKeyUsageFlushInterval, log)
 	keyScheme := apikey.NewScheme(cfg.API.KeyPrefix)
-	keyAuthn := apikey.NewAuthenticator(keyStore, keyUsage, keyScheme, orgs)
+	keyAuthn := apikey.NewAuthenticator(keyStore, keyUsage, keyScheme, keyCreatorRoles{orgs: orgs},
+		apikey.WithRefusalLog(log))
 	keys := apikey.NewService(keyStore, keyScheme, orgs, projectServiceForAPIKeys{svc: projects}, log, reporter.Unexpected)
+	keys.Audit = audited
 	keys.Devices = apikeyDevices{svc: devices}
 	orgs.OnMemberRemoved(keys.RevokePersonalOf)
 	// SECURITY: key first, so its shape gate rejects a non-key credential without a DB call.
@@ -264,7 +293,7 @@ func buildServices(cfg *config.Config, k *platform.Kernel, caps capabilities.Cap
 		projectStoreForOnboard{store: projectStore},
 	)
 	tokenAuthn := tokens.NewAuthenticator(k.Verifier, credentialScheme(keyScheme, cfg.Tokens.Introspection))
-	chain := authn.Chain{keyAuthn, user.NewAuthenticator(tokenAuthn, userStore, tenantResolution)}
+	chain := throttledAuthn(authn.Chain{keyAuthn, user.NewAuthenticator(tokenAuthn, userStore, tenantResolution, user.WithSuspendedContact(cfg.Compliance.ContactEmail))}, throttle)
 
 	outages := whatsapp.NewOutages(cfg.DB, pgConn)
 	alerts := alert.NewService(alert.Deps{
@@ -281,6 +310,10 @@ func buildServices(cfg *config.Config, k *platform.Kernel, caps capabilities.Cap
 	}, alertOptions(cfg, caps))
 
 	return &Services{
+		Audit:        auditRec,
+		Limits:       limitSvc,
+		LimitStore:   limitStore,
+		Audited:      audited,
 		UserStore:    userStore,
 		OrgStore:     orgStore,
 		ProjectStore: projectStore,
@@ -310,6 +343,7 @@ func buildServices(cfg *config.Config, k *platform.Kernel, caps capabilities.Cap
 		Outages:      outages,
 		Onboard:      onboardWorkflow,
 		Authn:        chain,
+		Throttle:     throttle,
 		KeyAuthn:     keyAuthn,
 		APIKeys:      keys,
 		APIKeyUsage:  keyUsage,

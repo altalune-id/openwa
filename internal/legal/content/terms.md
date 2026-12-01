@@ -1,95 +1,128 @@
 ---
 title: Terms of Service
-updated: 2026-09-28
+updated: 2026-12-01
 ---
 
 <div class="legal-callout">
-<p><strong>OpenWA is an unofficial WhatsApp client.</strong> It is built on a reverse-engineered protocol. It is not affiliated with, endorsed by or supported by WhatsApp LLC or Meta Platforms, Inc. WhatsApp may restrict or ban any account you link to OpenWA, and OpenWA may stop working at any time without notice.</p>
+<p><strong>%BRAND% is an unofficial WhatsApp client.</strong> It uses a reverse-engineered protocol. It is not made, endorsed or supported by WhatsApp LLC or Meta Platforms, Inc. WhatsApp can restrict or ban any number you link to %BRAND%, and %BRAND% can stop working at any time. You carry that risk.</p>
 <p>This document is published in English only. The console around it is translated; this text is not.</p>
 </div>
 
-These Terms of Service ("Terms") govern your use of OpenWA, the hosted service that lets an organization link WhatsApp accounts to projects and send, receive and manage messages through a web console, a REST API, an MCP server and a command-line tool (the "Service"). By creating an account, accepting these Terms on the welcome screen, or using the Service, you agree to them. If you use the Service for an organization, you confirm that you may bind that organization, and "you" includes it.
-
-In short: the Service is provided as-is, it depends on a protocol WhatsApp does not support, you are responsible for how you message people, and we process your data only to run the Service for you.
+These terms are an agreement between you and the operator of %BRAND%. Read them before you use the service. If you do not agree, do not use %BRAND%.
 
 ## 1. Who we are
 
-The Service is operated by Altalune, operating as altalune.id ("Altalune", "we", "us"). You can reach us at legal@altalune.id. We may assign these Terms, and our rights and obligations under them, to a successor entity that takes over the Service, for example after a reorganization, merger or sale; we will tell you if that happens.
+%BRAND% is run by an individual under the altalune.id name ("the operator", "we", "us"). There is no company behind it yet. If a company takes over %BRAND% later, these terms move to it, and we will tell you by email first.
 
 ## 2. The service
 
-OpenWA is an unofficial WhatsApp client. It links to a WhatsApp account through the multi-device ("linked devices") protocol, which has been reverse-engineered by independent developers. OpenWA is not affiliated with, endorsed by or supported by WhatsApp LLC or Meta Platforms, Inc., and "WhatsApp" is their trademark.
+%BRAND% links WhatsApp numbers to your projects and lets you send, receive and manage messages through a web console, a REST API, an MCP server for AI agents, a command-line tool and webhooks.
 
-Because of this:
+%BRAND% connects to WhatsApp as a linked device, through a protocol that independent developers reverse-engineered. "WhatsApp" is a trademark of WhatsApp LLC. Because %BRAND% is unofficial:
 
-- WhatsApp may restrict, suspend or permanently ban any account you link to the Service, including for activity WhatsApp considers automated. You accept that risk for every account you link.
-- WhatsApp may change its protocol at any time. Features may break, degrade or disappear without notice, and we do not guarantee that the Service will keep working.
-- We are not responsible for WhatsApp's own availability, policies or decisions about your accounts.
+- WhatsApp can restrict, suspend or permanently ban any number you link, for example if it treats your activity as automated or as spam. You accept this risk for every number you link. We cannot get a number unbanned.
+- WhatsApp can change its protocol at any time. Features can break or disappear without notice.
+- We are not responsible for WhatsApp's availability, rules or decisions about your numbers.
+- Using an unofficial client can break WhatsApp's own terms. You decide whether to accept that for each number you link.
 
 ## 3. Eligibility and accounts
 
-You must be at least 18 years old and able to enter a binding contract to use the Service. You must give accurate account details and keep them current. You are responsible for everything done under your account and under the organizations and projects you administer, including by people you invite. Tell us at legal@altalune.id straight away if you suspect unauthorized access.
+You must be at least 18 years old and able to enter a binding contract. If you use %BRAND% for an organization, you confirm that you may accept these terms for it, and "you" includes that organization.
 
-## 4. Your responsibilities
+You sign in through the identity service %BRAND% uses. Give accurate details and keep your sign-in secure. The owner of an organization decides who joins it and is responsible for what its members do there.
 
-When you use the Service you must:
+If you think someone else has used your account, tell us at once at %CONTACT%.
 
-- have the consent that applicable law requires from every person you message, and honour their requests to stop;
-- follow anti-spam, consumer-protection, telecommunications and data-protection laws in every country where you send or receive messages;
-- not send unlawful content, and not send bulk or unsolicited messages;
-- link one WhatsApp account per device slot, and link only accounts you own or are authorized to operate;
-- keep API keys, webhook signing secrets and session credentials confidential, rotate them if exposed, and revoke keys you no longer use;
-- comply with WhatsApp's own terms for every account you link, to the extent they apply to you.
+## 4. Your responsibilities for the people you message
+
+For the messages, chats, contacts and media of the people your linked numbers talk to, you decide why and how that data is used. Under Indonesia's Personal Data Protection Law you are the controller of that data, and we process it for you as your processor. This means you must:
+
+- have a lawful basis, and any consent the law requires, from each person before you message them or process their data;
+- stop messaging anyone who asks you to stop;
+- answer requests from those people about their data; we will help you where we can;
+- follow anti-spam, consumer, telecommunications and data protection laws in every country where you send or receive messages;
+- link only numbers you own or may operate;
+- keep API keys, webhook secrets and tokens secret, and revoke any that leak.
+
+If you message people only for your own personal or household purposes, data protection law may not apply to you, but the rest of these terms still do.
 
 ## 5. Acceptable use
 
-You must not use the Service to:
+Do not use %BRAND% to:
 
-- send spam, bulk unsolicited messages, chain messages or automated messages to people who have not asked for them;
-- harass, threaten, defraud, impersonate or deceive anyone, or run phishing or social-engineering campaigns;
-- send or store content that is illegal, sexually exploits minors, promotes violence or terrorism, or infringes someone else's rights;
-- distribute malware or links to malware;
-- collect or scrape personal data about people without a lawful basis;
-- probe, overload, disrupt or bypass the security or rate limits of the Service or of WhatsApp;
-- resell or sublicense the Service as a whole without our written agreement;
-- reverse-engineer the Service except where the law allows it despite this restriction.
+- send spam, bulk messages or automated messages to people who did not ask for them;
+- send chain messages, or buy, rent or share lists of phone numbers;
+- harass, threaten, defraud, impersonate or deceive anyone, or run phishing or scams;
+- send or store illegal content, content that sexually exploits children, content that promotes terrorism or violence, or content that breaks someone else's rights;
+- send malware or links to malware;
+- scrape or collect personal data, including from groups, without a lawful basis;
+- get around the limits or security of %BRAND% or of WhatsApp, or try to get into data that is not yours;
+- resell %BRAND% as a whole without our written agreement.
 
-## 6. Your data and content
+We may suspend an account, an organization or a linked number that breaks this section. Section 10 explains how.
 
-You keep all rights in the messages, contacts, media and other content you process through the Service ("Your Content"). You give us a limited licence to host, store, transmit and display Your Content only as needed to provide the Service to you and to keep it secure.
+## 6. Your content
 
-Message history is kept according to your project's retention setting (30 days by default, adjustable from 1 to 365 days) and is then deleted. Deleting a device deletes its messages, chats and contacts; deleting a project deletes everything in it. How we handle personal data is described in the Privacy Policy, which forms part of these Terms.
+You keep all rights to the messages, contacts, media and other content you handle through %BRAND%. You give us a limited license to store, copy, send and show that content only as needed to run %BRAND% for you and to keep it secure. We never use it for advertising or to train machine learning models.
 
-## 7. Fees
+How long we keep your content, and how to delete it, is in the Privacy Policy.
 
-The Service is free of charge in this version. We may introduce fees or paid plans later. We will give you at least 30 days' notice before any fee applies to you, and you may stop using the Service before it does.
+## 7. Webhooks and connected tools
 
-## 8. Availability and support
+When you add a webhook, %BRAND% sends the events you choose, including message text, sender details and media information, to the address you entered. When you connect an AI agent or another tool, it can read and send messages with the access you grant it.
 
-The Service is provided "as is" and "as available". We do not offer a service-level agreement. We may carry out maintenance that interrupts the Service, and we try to schedule it outside working hours in Indonesia. We provide support on a reasonable-effort basis at legal@altalune.id and through the channels shown in the console.
+You choose these addresses and tools. Once data reaches them, their owners handle it under their own terms, and we are not responsible for what they do with it. Make sure you may send that data to them.
 
-## 9. Suspension and termination
+## 8. Staff access
 
-You may stop using the Service and delete your projects at any time. We may suspend or terminate your access, with notice where practical, if you breach these Terms, if your use puts the Service, other users or WhatsApp accounts at risk, if the law requires it, or if we stop operating the Service. On termination we delete Your Content in line with the Privacy Policy. Sections 6, 10, 11 and 13 survive termination.
+Our staff run %BRAND% through an operator console. It lists organizations with their plan and how many members, projects and linked numbers they have, the names of each organization's projects, and accounts with their email address, name, sign-in times and whether they are suspended. Staff use it only to support you, to enforce these terms and limits, to investigate abuse or a security problem, or when the law requires it.
 
-## 10. Disclaimers and limitation of liability
+From that console staff can change limits and suspend or restore an account. Each of these changes is recorded with who made it. The operator console does not show your messages, chats or contacts.
 
-To the fullest extent the law allows, we disclaim all warranties, express or implied, including merchantability, fitness for a particular purpose and non-infringement. We do not warrant that the Service will be uninterrupted, error-free, or accepted by WhatsApp.
+To answer a support request, staff can also open a support visit to your organization. Each visit needs a written reason and ends after 60 minutes unless renewed. The owners of the organization are emailed when it starts, and every visit is listed in the organization's Activity page. A visit is read-only: staff cannot change anything, send messages, link or unlink numbers, or change members, roles, API keys or webhooks. During a visit staff see counts and settings only; message text, chat names and phone numbers stay hidden from them.
 
-To the fullest extent the law allows, we are not liable for any indirect, incidental, special, consequential or punitive damages, or for lost profits, revenue, data or goodwill, or for any ban, restriction or loss of a WhatsApp account. The Service is provided free of charge and you use it at your own risk. Our total liability for all claims relating to the Service is limited to the fees you paid us for the Service in the 12 months before the claim arose; while the Service is free, that amount is zero. Nothing in these Terms limits liability that cannot be limited by law, such as liability for fraud or wilful misconduct.
+## 9. Fees and limits
 
-## 11. Indemnity
+%BRAND% is free today. The free plan has limits, for example on how many organizations, members, projects and linked numbers you may have. The console shows a limit when you reach it. We may change these limits. If a limit goes down, what you already have stays, but you cannot add more until you are under the new limit.
 
-You will defend, indemnify and hold harmless Altalune against claims, losses and costs (including reasonable legal fees) arising from Your Content, from messages you send through the Service, or from your breach of these Terms or of applicable law.
+To stop abuse we also limit how often some things can happen, such as requests with a wrong API key or token, requests to the API, linking numbers, pairing codes, sending messages and sending invites. When you reach one of these limits, %BRAND% tells you how long to wait.
 
-## 12. Changes to these terms
+If we start to charge, we will email the address on your account at least 30 days before any charge applies. You can stop using %BRAND% before you pay anything.
 
-We may change these Terms. Each version carries the date at the top of this page. When we make a material change we will ask you to review and accept the new version the next time you sign in, and you cannot keep using the Service without accepting it. If you do not agree, stop using the Service and delete your projects.
+## 10. Suspension and termination
 
-## 13. Governing law and disputes
+You can stop using %BRAND% at any time. Delete your linked numbers in the console.
 
-These Terms are governed by the laws of the Republic of Indonesia. If a dispute arises, both sides will first try to resolve it through good-faith negotiation for 30 days after one side notifies the other in writing. If it is not resolved in that time, the courts of Jakarta have exclusive jurisdiction.
+To delete a project, an organization or your account, email %CONTACT%.
 
-## 14. Contact
+We may suspend or close your access, or a linked number's access, if you break these terms, if your use puts %BRAND%, other users or other people at risk, or if the law requires it. Where we can, we tell you first and give you a chance to fix the problem. When an account is suspended, sign-in, the console, the API, the command-line tool and the MCP server say that the account is suspended and how to reach us, and API keys the account created stop working.
 
-Questions about these Terms go to legal@altalune.id.
+We may stop running %BRAND%. If we do, we will email the address on your account at least 30 days before, so you can take out what you need.
+
+## 11. No warranty
+
+%BRAND% is provided as it is and as available. We do not promise any uptime, and there is no service level agreement. As far as Indonesian law allows, we give no other warranties, stated or implied. We do not promise that WhatsApp will accept %BRAND% or any number you link to it. This section does not take away any right you have under Indonesian consumer protection law.
+
+## 12. Limitation of liability
+
+We are not liable for a ban, restriction or loss of a WhatsApp number, or for what WhatsApp, a webhook address or a tool you connect does with your data.
+
+As far as the law allows, we are not liable for indirect or consequential loss, such as lost profits, lost data or business interruption. Our total liability to you for all claims about %BRAND% is limited to the greater of the amount you paid us for %BRAND% in the 12 months before the claim and IDR 1,000,000.
+
+Nothing in these terms limits liability for fraud, for wilful misconduct or gross negligence, or any other liability the law does not allow us to limit.
+
+## 13. Your responsibility to us
+
+If someone makes a claim against the operator because of the messages you sent, the content you handled, or your breach of these terms or of the law, you will cover the operator's reasonable costs of that claim.
+
+## 14. Changes to these terms
+
+We may update these terms. Each version shows its date at the top of this page. When we make a change that matters, we email the address on your account and ask you to accept the new version the next time you sign in. You cannot keep using %BRAND% without accepting it. If you do not agree, stop using %BRAND% and ask us to delete your account.
+
+## 15. Governing law and disputes
+
+These terms are governed by the laws of the Republic of Indonesia. If a dispute comes up, tell us in writing and we will both try to settle it in good faith for 30 days. If that fails, the dispute goes to a competent court in Indonesia. This does not limit your right to use a consumer dispute settlement body (BPSK) or any other route Indonesian consumer law gives you.
+
+## 16. Contact
+
+Questions about these terms go to %CONTACT%.

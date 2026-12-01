@@ -25,11 +25,12 @@ type postgresStore struct {
 	pc             *tenant.PgConn
 	t              *pgent.Messages
 	r              *pgent.MessageRetention
+	dev            *pgent.Devices
 	publicIDUnique string
 }
 
 func newPostgresStore(pool pdb.Pool, pc *tenant.PgConn, schema, tablePrefix string) *postgresStore {
-	return &postgresStore{pool: pool, pc: pc, t: pgent.NewMessages(schema, tablePrefix), r: pgent.NewMessageRetention(schema, tablePrefix), publicIDUnique: tablePrefix + "messages_public_id_key"}
+	return &postgresStore{pool: pool, pc: pc, t: pgent.NewMessages(schema, tablePrefix), r: pgent.NewMessageRetention(schema, tablePrefix), dev: pgent.NewDevices(schema, tablePrefix), publicIDUnique: tablePrefix + "messages_public_id_key"}
 }
 
 type pgMedia struct {

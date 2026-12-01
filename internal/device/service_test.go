@@ -283,7 +283,7 @@ func TestService_LinkVerbsDelegate(t *testing.T) {
 	st, err := f.svc.StartLink(f.ctx(t), d.ID)
 	require.NoError(t, err)
 	require.Equal(t, device.LinkPending, st.Outcome)
-	st, err = f.svc.LinkWithPhone(f.ctx(t), d.ID, "+62 812")
+	st, err = f.svc.LinkWithPhone(f.ctx(t), d.ID, "+62 812 3456")
 	require.NoError(t, err)
 	require.Equal(t, "ABCD-EFGH", st.PairingCode)
 	_, err = f.svc.LinkState(f.ctx(t), d.ID)

@@ -61,7 +61,7 @@ func TestMintAndResolveAgreeUnderEveryPrefix(t *testing.T) {
 			sc := apikey.NewScheme(configured)
 			store := fakes.NewAPIKey()
 			svc := apikey.NewService(store, sc, fakes.PermissiveMembers(), fakes.NewOrgProjects(), slog.New(slog.NewTextHandler(io.Discard, nil)), failingUnexpected(t))
-			auth := apikey.NewAuthenticator(store, nil, sc, fakes.NewMembers())
+			auth := apikey.NewAuthenticator(store, nil, sc, fakes.PermissiveMembers())
 
 			tc := tenant.Context{OrgID: uuid.New(), ProjectID: uuid.New(), UserID: uuid.New()}
 			k, plaintext, err := svc.Mint(tenant.Into(t.Context(), tc), "round trip", []string{authn.ScopePostsRead}, nil, in(time.Hour))

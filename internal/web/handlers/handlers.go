@@ -16,6 +16,7 @@ import (
 	"altalune.id/openwa/internal/apperror"
 	"altalune.id/openwa/internal/i18n"
 	"altalune.id/openwa/internal/org"
+	"altalune.id/openwa/internal/platform/audit"
 	"altalune.id/openwa/internal/platform/capabilities"
 	"altalune.id/openwa/internal/platform/config"
 	"altalune.id/openwa/internal/platform/session"
@@ -43,6 +44,12 @@ type Deps struct {
 	I18n           *i18n.Bundle
 	Secret         []byte
 	Attention      AttentionLister
+	Audit          SupportAudit
+}
+
+// SupportAudit records an event in the unit of work its write runs in.
+type SupportAudit interface {
+	Do(ctx context.Context, write func(ctx context.Context) (audit.Event, error)) error
 }
 
 // AttentionLister lists the numbers of the project on ctx that have been down past grace.
@@ -86,6 +93,9 @@ func (d Deps) Base(r *http.Request, title string) web.LayoutData {
 	}
 	if p, ok := middleware.FlashFrom(r.Context()); ok {
 		base.Flash = &web.FlashMessage{Kind: p.Kind, Message: base.Tr(p.Key, flashArgs(p.Args)...)}
+	}
+	if d.Caps.OrgCreation && pp != nil && d.Orgs != nil {
+		base.OrgCreateBlocked, base.OrgCreateHidden = d.orgCreateLimit(r, pp.UserID)
 	}
 	return base
 }
@@ -145,6 +155,10 @@ func (d Deps) layout(r *http.Request, title string, nav web.ActiveNav, pinnedOrg
 		d.LogErr("layout: list orgs", err)
 	}
 	base.ActiveOrg, base.OtherOrgs = splitOrgs(orgs, cmp.Or(pinnedOrg, p.ActiveOrgID))
+	if staff, sErr := d.Orgs.IsStaff(ctx, p.UserID); sErr == nil {
+		base.Staff = staff
+	}
+	d.applySupport(ctx, &base, p, pinnedOrg)
 	if base.ActiveOrg == nil {
 		return base
 	}
@@ -164,6 +178,15 @@ func (d Deps) layout(r *http.Request, title string, nav web.ActiveNav, pinnedOrg
 		d.LogErr("layout: list projects", pErr)
 	}
 	base.ActiveProject, base.OtherProjects = splitProjects(projects, cmp.Or(pinnedProject, p.ActiveProjectID))
+	if base.ActiveOrg.CanManage {
+		if err := d.Projects.CreateAllowed(tctx, orgID); err != nil {
+			msg, ok := limitMessage(ctx, err)
+			if !ok {
+				d.LogErr("layout: project create allowed", err)
+			}
+			base.ActiveOrg.ProjectCreateBlocked = msg
+		}
+	}
 	return base
 }
 
@@ -422,14 +445,57 @@ func (d Deps) OrgScopeFor(w http.ResponseWriter, r *http.Request, p session.Prin
 	}
 	scoped := orgScopedRequest(r, p, o)
 	if _, err := d.Orgs.MembershipOf(scoped.Context(), o.ID, p.UserID); err != nil {
-		d.ErrorPageKey(w, r, http.StatusNotFound, "error.not_found", err)
-		return nil, nil, false
+		if !d.admitSupport(w, r, p, o, err) {
+			return nil, nil, false
+		}
+		scoped = r.WithContext(tenant.Into(r.Context(), tenant.Context{OrgID: o.ID, UserID: p.UserID, ReadOnly: true}))
 	}
 	return o, scoped, true
 }
 
-// LoadSession reads the sid cookie, verifies its HMAC, and loads the Principal from the store.
+// LoadSession reads the sid cookie, verifies its HMAC, and loads the Principal from the store. SECURITY: a suspended or deleted user loads as signed out.
 func (d Deps) LoadSession(r *http.Request) (session.Principal, string, bool) {
+	p, sid, ok := d.loadSession(r)
+	if !ok || p.UserID == uuid.Nil || d.Users == nil {
+		return p, sid, ok
+	}
+	if err := d.requireActive(r, p.UserID); err != nil {
+		if !user.IsSuspendedError(err) && !user.IsNotFoundError(err) {
+			d.LogErr("web session: suspension check", err)
+		}
+		return session.Principal{}, "", false
+	}
+	return p, sid, true
+}
+
+type activeMemo struct {
+	id   uuid.UUID
+	err  error
+	done bool
+}
+
+type activeMemoKey struct{}
+
+// ActiveMemo gives a console request one suspension lookup, shared by every LoadSession and RequireSignedIn it makes.
+func ActiveMemo(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), activeMemoKey{}, &activeMemo{})))
+	})
+}
+
+func (d Deps) requireActive(r *http.Request, id uuid.UUID) error {
+	m, _ := r.Context().Value(activeMemoKey{}).(*activeMemo)
+	if m != nil && m.done && m.id == id {
+		return m.err
+	}
+	err := d.Users.RequireActive(r.Context(), id)
+	if m != nil {
+		*m = activeMemo{id: id, err: err, done: true}
+	}
+	return err
+}
+
+func (d Deps) loadSession(r *http.Request) (session.Principal, string, bool) {
 	c, err := r.Cookie(web.SessionCookieName)
 	if err != nil {
 		return session.Principal{}, "", false
@@ -471,7 +537,7 @@ func (d Deps) UpdateSession(r *http.Request, sid string, p session.Principal) er
 
 // ClearSession deletes the store row + expires the cookie.
 func (d Deps) ClearSession(w http.ResponseWriter, r *http.Request) {
-	if _, sid, ok := d.LoadSession(r); ok {
+	if _, sid, ok := d.loadSession(r); ok {
 		_ = d.Sessions.Delete(r.Context(), sid)
 	}
 	web.ClearCookie(w, web.SessionCookieName, d.Cfg.HTTP.BasePath, d.SecureCookie(r))

@@ -10,7 +10,7 @@ and `{{.Role}}` before goose applies them. Postgres is the only database.
 
 ```
 schema/
-├── migrations/postgres/    # 001_init … 025_webhook_delivered_index, VERSION
+├── migrations/postgres/    # 001_init … 033_webhook_first_deliveries, VERSION
 ├── migrator.go             # goose runner, template rendering, embed FS
 ├── migrator_templatefs.go  # per-boot template-rendered file system
 ├── rls_guard.go            # boot-time BYPASSRLS assertion
@@ -27,10 +27,14 @@ enforcement — every table in this list carries `org_id` and gets
 
 ## Tables
 
-`users`, `sessions`, `whatsapp_leases` and `mail_queue` carry no RLS; they are
-listed in `RequiredTableSuffixes`. Every other table is tenant-scoped and appears
-in `TenantTableSuffixes`. `mail_queue` holds sealed mail with no tenant column:
-the worker claims across every org, and a settled row keeps no payload (CHECK).
+`users`, `sessions`, `whatsapp_leases`, `mail_queue`, `plan_limits` and
+`limit_overrides` carry no RLS; they are listed in `RequiredTableSuffixes`. Every
+other table is tenant-scoped and appears in `TenantTableSuffixes`. `mail_queue`
+holds sealed mail with no tenant column: the worker claims across every org, and a
+settled row keeps no payload (CHECK). `plan_limits` and `limit_overrides` are
+operator-written and global: a plan row applies to every org on that plan
+(`orgs.plan`), and an override names its own user, org or project subject. A
+NULL `value` means unlimited.
 
 ```mermaid
 erDiagram
@@ -47,6 +51,7 @@ erDiagram
     api_keys ||--o{ api_key_projects : "grants"
     projects ||--o{ api_key_projects : "granted"
     projects ||--o{ webhook_endpoints : "sends to"
+    projects ||--o{ webhook_first_deliveries : "first delivered"
     webhook_endpoints ||--o{ webhook_deliveries : "attempts"
     devices |o--o{ webhook_endpoints : "scopes"
     projects ||--o{ devices : "pairs"
@@ -55,7 +60,35 @@ erDiagram
     projects ||--o| alert_settings : "alerts"
     projects ||--o{ alert_optouts : "unsubscribed"
     projects ||--o{ alert_send_counts : "counts"
+    orgs }o--o{ plan_limits : "plan"
+    orgs ||..o{ audit_events : "logs, no FK"
 
+    orgs {
+        uuid id PK
+        text plan "default 'first'; joins plan_limits.plan"
+    }
+    plan_limits {
+        text plan PK
+        text key PK "e.g. org.projects"
+        bigint value "null = unlimited"
+    }
+    invites {
+        uuid org_id FK
+        text email "one pending per org and address, ignoring case"
+        timestamptz accepted_at "null = pending"
+    }
+    audit_events {
+        uuid org_id "no FK: history outlives the org"
+        text actor_kind "user|staff|api_key|system"
+        text action "e.g. apikey.created"
+        jsonb detail "allowlisted keys only"
+    }
+    limit_overrides {
+        text subject_kind PK "user|org|project"
+        uuid subject_id PK
+        text key PK
+        bigint value "null = unlimited"
+    }
     users {
         uuid id PK
         text locale
@@ -63,6 +96,8 @@ erDiagram
         text color_mode "light|dark|system, '' until chosen"
         text tips_seen "JSON array, default []"
         uuid last_project_id FK "null until a project is opened; set null on delete; partial index users_last_project_idx"
+        timestamptz last_sign_in_at "stamped at sign-in"
+        timestamptz suspended_at "null = active"
     }
     memberships {
         uuid org_id FK
@@ -151,6 +186,15 @@ erDiagram
 
 Also tenant-scoped: `blog_categories`, `blog_tags`, `outbox_entries`, `bootstrap`.
 
+`audit_events` is append-only twice over: it has only SELECT and INSERT policies,
+and triggers refuse UPDATE, DELETE and TRUNCATE even with RLS off. A `BEFORE DELETE`
+trigger on `users` revokes every org and project key the deleted user created.
+`invites_pending_org_email_key` allows one pending invite per org and address, case-insensitive.
+`webhook_first_deliveries` keeps the first 2xx delivery of each event type per project, so the
+30-day delivery-log prune never undoes the onboarding checklist's delivery step.
+`orgs_created_by_idx` serves the org-creation limit count, which the console reads
+on every page.
+
 ## API keys
 
 - **Three kinds, one table.** A `project` key has a `project_id` for life. An
@@ -171,15 +215,20 @@ Each one lifts RLS for a lookup that runs before any tenant scope exists.
 All are owned by the migration role, with `EXECUTE` revoked from `PUBLIC`,
 pinned by `TestMigrateUp_DefinerFunctionsAreOwnedByTheMigrationRole`.
 
-| Function                                | Resolves                                |
-| --------------------------------------- | --------------------------------------- |
-| `resolve_api_key_by_secret_hash(bytea)` | a key and its project grant, by hash    |
-| `resolve_org_by_slug(text)`             | an org from a path slug                 |
-| `resolve_invite_by_token_hash(text)`    | an invite from its link                 |
-| `list_pending_invites_for_email(text)`  | invites waiting for a signing-up user   |
-| `list_orgs_for_user(uuid)`              | a user's orgs, to resolve their tenant  |
-| `list_org_ids()`                        | every org id, for cross-tenant jobs     |
-| `resolve_system_org()`                  | the singleton org on a selfhosted login |
+| Function                                | Resolves                                       |
+| --------------------------------------- | ---------------------------------------------- |
+| `resolve_api_key_by_secret_hash(bytea)` | a key and its project grant, by hash           |
+| `resolve_org_by_slug(text)`             | an org from a path slug                        |
+| `resolve_invite_by_token_hash(text)`    | an invite from its link                        |
+| `list_pending_invites_for_email(text)`  | invites waiting for a signing-up user          |
+| `list_orgs_for_user(uuid)`              | a user's orgs, to resolve their tenant         |
+| `list_org_ids()`                        | every org id, for cross-tenant jobs            |
+| `resolve_system_org()`                  | the singleton org on a selfhosted login        |
+| `count_orgs_created_by(uuid)`           | the orgs a user created, for the limit         |
+| `is_staff(uuid)`                        | an owner or admin of the system org            |
+| `admin_list_orgs()`                     | every org with its counts, for staff           |
+| `admin_list_users()`                    | every user with sign-in state, for staff       |
+| `revoke_keys_of_deleted_user()`         | trigger: a deleted user's org and project keys |
 
 ## Adding a migration
 

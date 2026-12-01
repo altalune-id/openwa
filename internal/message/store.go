@@ -39,6 +39,8 @@ type Store interface {
 	// HasMatched reports whether any of the caller's project's messages was decided matched.
 	HasMatched(ctx context.Context) (bool, error)
 	CountUnreadInbound(ctx context.Context, chatID uuid.UUID) (int, error)
+	// LockQueue locks deviceID's row in the caller's transaction and counts its queued outbound messages, so concurrent sends see each other.
+	LockQueue(ctx context.Context, deviceID uuid.UUID) (int, error)
 	// MarkChatRead stamps read_at on the chat's unread inbound rows with id <= upTo in one statement, returning how many changed.
 	MarkChatRead(ctx context.Context, chatID, upTo uuid.UUID, at time.Time) (int64, error)
 	// RetentionByProject returns nil when the project has no row of its own.

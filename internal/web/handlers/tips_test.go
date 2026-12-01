@@ -107,11 +107,11 @@ func TestTips_ExpiredSessionHTMXRedirectsTheWholePage(t *testing.T) {
 	assert.Equal(t, "/login", rec.Header().Get(web.HeaderRedirect))
 }
 
-func TestTips_DeletedUserWithLiveSessionIsUnauthorized(t *testing.T) {
+func TestTips_DeletedUserWithLiveSessionGoesToSignIn(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	r := f.authedRequest(t, http.MethodPost, "/tips/"+flowTip(t).ID+"/seen", "redirect=/", session.Principal{UserID: uuid.New(), Email: "gone@example.com"})
-	assert.Equal(t, http.StatusUnauthorized, postTip(t, f, r).Code)
+	r := f.sessionRequest(t, http.MethodPost, "/tips/"+flowTip(t).ID+"/seen", "redirect=/", session.Principal{UserID: uuid.New(), Email: "gone@example.com"})
+	assert.Equal(t, http.StatusSeeOther, postTip(t, f, r).Code, "a deleted user loads as signed out")
 }
 
 func TestTips_MissingUserServiceIsAServerError(t *testing.T) {

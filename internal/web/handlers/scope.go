@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -10,6 +11,9 @@ import (
 	"altalune.id/openwa/internal/platform/session"
 	"altalune.id/openwa/internal/platform/tenant"
 	"altalune.id/openwa/internal/project"
+	"altalune.id/openwa/internal/user"
+	"altalune.id/openwa/internal/web"
+	"altalune.id/openwa/internal/web/templates"
 )
 
 // OrgScope is the org an org-scoped route acts on, with a request already carrying the tenant scope.
@@ -49,12 +53,101 @@ func (d Deps) RequireOrgFrom(w http.ResponseWriter, r *http.Request, slug func(*
 
 // RequireSignedIn loads the caller's session, redirecting to login when there is none.
 func (d Deps) RequireSignedIn(w http.ResponseWriter, r *http.Request) (session.Principal, string, bool) {
-	p, sid, ok := d.LoadSession(r)
+	p, sid, ok := d.loadSession(r)
 	if !ok || p.UserID == uuid.Nil {
 		http.Redirect(w, r, ResolveReturnTo(d.Cfg.HTTP.BasePath, "/login"), http.StatusSeeOther)
 		return session.Principal{}, "", false
 	}
+	if d.Users != nil {
+		if err := d.requireActive(r, p.UserID); err != nil {
+			d.refuseInactive(w, r, err)
+			return session.Principal{}, "", false
+		}
+	}
+	if p.Support != nil && p.Support.Live(p.Support.OrgID, time.Now()) && !readMethod(r) && !supportWriteAllowed(r) {
+		d.refuseReadOnly(w, r)
+		return session.Principal{}, "", false
+	}
 	return p, sid, true
+}
+
+func readMethod(r *http.Request) bool {
+	return r.Method == http.MethodGet || r.Method == http.MethodHead
+}
+
+// SECURITY: leaving is the only write a signed-in route allows while a visit is open; renewing and moving a visit go through RequireStaff.
+func supportWriteAllowed(r *http.Request) bool {
+	return r.Pattern == "POST /admin/support/exit"
+}
+
+//i18n:use support.read_only_title
+//i18n:use support.read_only_body
+
+func (d Deps) refuseReadOnly(w http.ResponseWriter, r *http.Request) {
+	d.ErrorPage(w, r, http.StatusForbidden, pageTitle(r, "support.read_only_title"), pageTitle(r, "support.read_only_body"), &tenant.ReadOnlyError{})
+}
+
+// SECURITY: a non-member enters an org only on a live support visit to that org, only while still staff, and only to read.
+func (d Deps) admitSupport(w http.ResponseWriter, r *http.Request, p session.Principal, o *org.Org, cause error) bool {
+	if p.Support == nil || p.Support.OrgID != o.ID {
+		d.ErrorPageKey(w, r, http.StatusNotFound, "error.not_found", cause)
+		return false
+	}
+	if !p.Support.Live(o.ID, time.Now()) {
+		d.endSupport(w, r)
+		return false
+	}
+	staff, err := d.Orgs.IsStaff(r.Context(), p.UserID)
+	if err != nil || !staff {
+		d.ErrorPageKey(w, r, http.StatusNotFound, "error.not_found", cause)
+		return false
+	}
+	if !readMethod(r) {
+		d.refuseReadOnly(w, r)
+		return false
+	}
+	return true
+}
+
+func (d Deps) endSupport(w http.ResponseWriter, r *http.Request) {
+	if p, sid, ok := d.LoadSession(r); ok && p.Support != nil {
+		if err := d.exitVisit(r.Context(), p, "expired"); err != nil {
+			d.LogErr("support: record expired visit", err)
+		}
+		p.Support = nil
+		if err := d.UpdateSession(r, sid, p); err != nil {
+			d.LogErr("support: clear expired visit", err)
+		}
+	}
+	http.Redirect(w, r, ResolveReturnTo(d.Cfg.HTTP.BasePath, "/admin"), http.StatusSeeOther)
+}
+
+// SECURITY: a suspended user keeps the session, so an unsuspend restores it, but reaches no page that needs one.
+func (d Deps) refuseInactive(w http.ResponseWriter, r *http.Request, err error) {
+	if user.IsNotFoundError(err) {
+		http.Redirect(w, r, ResolveReturnTo(d.Cfg.HTTP.BasePath, "/login"), http.StatusSeeOther)
+		return
+	}
+	if !user.IsSuspendedError(err) {
+		d.LogErr("web session: suspension check", err)
+		d.ErrorPageKey(w, r, http.StatusServiceUnavailable, "error.load_failed", err)
+		return
+	}
+	d.renderSuspended(w, r, err)
+}
+
+func (d Deps) renderSuspended(w http.ResponseWriter, r *http.Request, err error) {
+	base := d.errorBase(r, "")
+	base.Title = base.Tr("user.suspended_title")
+	msg := ""
+	if contact := d.Cfg.Compliance.ContactEmail; contact != "" {
+		msg = base.Tr("user.suspended_message", "Contact", contact)
+	}
+	if web.IsHTMXRequest(r) {
+		d.ErrorPage(w, r, http.StatusForbidden, base.Title, msg, err)
+		return
+	}
+	RenderStatus(w, r, http.StatusForbidden, templates.SuspendedLayout(base, msg))
 }
 
 // MemberOrgScopes returns an OrgScope for every org the caller belongs to. SECURITY: org.Service.List joins the caller's memberships, so every org here is one the caller is a member of right now.
@@ -92,6 +185,9 @@ func (d Deps) RequireProject(w http.ResponseWriter, r *http.Request) (ProjectSco
 }
 
 func (d Deps) rememberProject(sc ProjectScope) {
+	if tenant.SupportVisit(sc.req.Context()) {
+		return
+	}
 	p := sc.principal
 	if p.ActiveOrgID == sc.org.ID && p.ActiveProjectID == sc.project.ID && p.LastProjectID == sc.project.ID {
 		return

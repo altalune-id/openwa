@@ -201,3 +201,18 @@ func (e *MediaFetchError) ToAppError() *apperror.AppError {
 
 // IsMediaFetchError reports whether err's tree contains a *MediaFetchError.
 func IsMediaFetchError(err error) bool { _, ok := errors.AsType[*MediaFetchError](err); return ok }
+
+// QueueFullError refuses a send while the device already holds Cap queued messages.
+type QueueFullError struct{ Cap int }
+
+func (e *QueueFullError) Error() string {
+	return fmt.Sprintf("message: device queue full at %d", e.Cap)
+}
+
+// ToAppError converts the typed error into the wire envelope.
+func (e *QueueFullError) ToAppError() *apperror.AppError {
+	return appErr(apperror.CodeMessageQueueFull, fmt.Sprintf("This device already has %d messages waiting to send. Try again once some have gone out.", e.Cap), codes.ResourceExhausted, nil)
+}
+
+// IsQueueFullError reports whether err's tree contains a *QueueFullError.
+func IsQueueFullError(err error) bool { _, ok := errors.AsType[*QueueFullError](err); return ok }

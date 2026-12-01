@@ -33,7 +33,7 @@ func newService(t *testing.T, store invite.Store) (*invite.Service, *int) {
 	t.Helper()
 	unex := 0
 	unf := noopUnexpected(&unex)
-	send := invite.NewSendWorkflow(store, nopMailer{}, "https://example.test", newTestLogger(), unf)
+	send := invite.NewSendWorkflow(store, nil, nopMailer{}, "https://example.test", newTestLogger(), unf)
 	accept := invite.NewAcceptWorkflow(store, newFakeUsers(), newFakeOrgs(), newTestLogger(), unf, fakes.UnitOfWork)
 	return invite.NewService(store, send, accept, true, newTestLogger(), unf), &unex
 }
@@ -183,7 +183,7 @@ func TestService_Send_Disabled(t *testing.T) {
 	store := fakes.NewInvite()
 	unex := 0
 	unf := noopUnexpected(&unex)
-	send := invite.NewSendWorkflow(store, nopMailer{}, "https://example.test", newTestLogger(), unf)
+	send := invite.NewSendWorkflow(store, nil, nopMailer{}, "https://example.test", newTestLogger(), unf)
 	accept := invite.NewAcceptWorkflow(store, newFakeUsers(), newFakeOrgs(), newTestLogger(), unf, fakes.UnitOfWork)
 	svc := invite.NewService(store, send, accept, false, newTestLogger(), unf)
 	if svc.Enabled() {
@@ -204,7 +204,7 @@ func TestService_Send_EnabledDoesNotBlock(t *testing.T) {
 	store := fakes.NewInvite()
 	unex := 0
 	unf := noopUnexpected(&unex)
-	send := invite.NewSendWorkflow(store, nopMailer{}, "https://example.test", newTestLogger(), unf)
+	send := invite.NewSendWorkflow(store, nil, nopMailer{}, "https://example.test", newTestLogger(), unf)
 	accept := invite.NewAcceptWorkflow(store, newFakeUsers(), newFakeOrgs(), newTestLogger(), unf, fakes.UnitOfWork)
 	svc := invite.NewService(store, send, accept, true, newTestLogger(), unf)
 	if !svc.Enabled() {

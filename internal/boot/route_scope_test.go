@@ -18,6 +18,7 @@ import (
 
 	"altalune.id/openwa/internal/apperror"
 	"altalune.id/openwa/internal/boot"
+	"altalune.id/openwa/internal/limits"
 	"altalune.id/openwa/internal/onboard"
 	"altalune.id/openwa/internal/org"
 	"altalune.id/openwa/internal/platform/config"
@@ -62,6 +63,19 @@ func probeRoutes() []probeRoute {
 		{http.MethodGet, base + "/members", nil},
 		{http.MethodGet, base + "/invites", nil},
 		{http.MethodGet, base + "/apikeys", nil},
+		{http.MethodGet, base + "/activity", nil},
+		{http.MethodGet, "/admin", nil},
+		{http.MethodGet, "/admin/users", nil},
+		{http.MethodGet, "/admin/orgs/" + org, nil},
+		{http.MethodPost, "/admin/orgs/" + org + "/assume", url.Values{"reason": {"probe"}}},
+		{http.MethodPost, "/admin/support/renew", url.Values{}},
+		{http.MethodPost, "/admin/support/exit", url.Values{}},
+		{http.MethodGet, "/admin/limits", nil},
+		{http.MethodPost, "/admin/limits", url.Values{"key": {"org.projects"}, "value": {"5"}}},
+		{http.MethodPost, "/admin/limits/overrides", url.Values{"key": {"org.projects"}, "subject": {org}, "value": {"5"}}},
+		{http.MethodPost, "/admin/limits/overrides/delete", url.Values{"key": {"org.projects"}, "kind": {"org"}, "id": {id}}},
+		{http.MethodPost, "/admin/users/" + id + "/suspend", url.Values{}},
+		{http.MethodPost, "/admin/users/" + id + "/unsuspend", url.Values{}},
 		{http.MethodGet, base + "/projects/new", nil},
 		{http.MethodGet, pbase + "/overview", nil},
 		{http.MethodGet, pbase + "/devices", nil},
@@ -315,6 +329,9 @@ func templatize(path string) string {
 		path = strings.Replace(path, "/members/{id}/", "/members/{user}/", 1)
 	}
 	path = strings.Replace(path, "/deliveries/{id}", "/deliveries/{did}", 1)
+	if strings.HasPrefix(path, "/admin/users/{id}/") {
+		path = strings.Replace(path, "/admin/users/{id}/", "/admin/users/{user}/", 1)
+	}
 	path = strings.Replace(path, "/tips/"+web.Tips()[0].ID+"/", "/tips/{id}/", 1)
 	path = strings.Replace(path, "/devices/dev_ProbeDevice00001", "/devices/{device}", 1)
 	path = strings.Replace(path, "/rules/probe-rule", "/rules/{rule}", 1)
@@ -401,6 +418,7 @@ func TestOrgSwitcher_PinnedOrgIsNotAlsoOfferedToSwitchTo(t *testing.T) {
 		Email: "probe-two-orgs@example.com", Name: "Probe", Source: user.SourceOIDC,
 	})
 	require.NoError(t, err)
+	require.NoError(t, srv.Limits.SetOverride(context.Background(), limits.Subject{Kind: limits.SubjectUser, ID: owner.ID}, limits.UserOrgsCreated, 2, uuid.Nil))
 	active, err := srv.Orgs.Create(context.Background(), org.CreateRequest{
 		Slug: "org-active", Name: "Org Active", OwnerID: owner.ID,
 	})

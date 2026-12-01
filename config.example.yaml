@@ -37,6 +37,8 @@ brand:
   name: OpenWA
 
 compliance:
+  # env: OPENWA_COMPLIANCE_CONTACT_EMAIL
+  contactEmail: ""
   # env: OPENWA_COMPLIANCE_PRIVACY_URL
   privacyURL: ""
   # env: OPENWA_COMPLIANCE_REQUIRE_ACCEPTANCE
@@ -134,6 +136,8 @@ http:
   robotsTxt: ""
   # [required, secret, bootstrap] env: OPENWA_HTTP_STATE_SECRET
   stateSecret: ""
+  # [required] env: OPENWA_HTTP_TRUSTED_PROXY_HOPS
+  trustedProxyHops: 0
 
 i18n:
   # [required, bootstrap] env: OPENWA_I18N_DEFAULT_LOCALE
@@ -259,6 +263,10 @@ queue:
   # env: OPENWA_QUEUE_USER
   user: ""
 
+rateLimit:
+  # env: OPENWA_RATE_LIMIT_ENABLED
+  enabled: true
+
 retention:
   # env: OPENWA_RETENTION_MESSAGE_DAYS
   messageDays: 30
@@ -333,7 +341,7 @@ tokens:
     # [secret] env: OPENWA_TOKENS_INTROSPECTION_CLIENT_SECRET
     clientSecret: ""
     # env: OPENWA_TOKENS_INTROSPECTION_MAX_PER_MINUTE
-    maxPerMinute: 0
+    maxPerMinute: 1200
   # [required, mode:cloud] env: OPENWA_TOKENS_ISSUER
   issuer: ""
 

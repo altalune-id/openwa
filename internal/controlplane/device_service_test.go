@@ -209,7 +209,7 @@ func TestDevice_LinkVerbsResolveTheOnlyDevice(t *testing.T) {
 	require.Equal(t, only.PublicID, resp.Msg.GetDeviceId())
 	require.Equal(t, "pending", resp.Msg.GetLink().GetOutcome())
 
-	phone, err := c.LinkWithPhone(context.Background(), devReq(&devicev1.LinkWithPhoneRequest{Phone: "+62 812"}))
+	phone, err := c.LinkWithPhone(context.Background(), devReq(&devicev1.LinkWithPhoneRequest{Phone: "+62 812 3456 7890"}))
 	require.NoError(t, err)
 	require.Equal(t, "ABCD-EFGH", phone.Msg.GetLink().GetPairingCode())
 
@@ -379,7 +379,7 @@ func TestDevice_ADeviceBoundKeyIsScopedOnEveryDeviceIDVerb(t *testing.T) {
 			return err
 		}},
 		{"LinkWithPhone", func(c devicev1connect.DeviceServiceClient, key, id string) error {
-			_, err := c.LinkWithPhone(ctx, devKeyReq(key, &devicev1.LinkWithPhoneRequest{DeviceId: id, Phone: "+62 812"}))
+			_, err := c.LinkWithPhone(ctx, devKeyReq(key, &devicev1.LinkWithPhoneRequest{DeviceId: id, Phone: "+62 812 3456 7890"}))
 			return err
 		}},
 		{"GetLinkState", func(c devicev1connect.DeviceServiceClient, key, id string) error {

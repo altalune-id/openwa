@@ -46,7 +46,7 @@ func TestInviteHandler_PostSend_ReturnsConflictWhenDisabled(t *testing.T) {
 	_, err := f.Orgs.Create(ctx, org.CreateRequest{Slug: "acme", Name: "Acme", OwnerID: uid})
 	require.NoError(t, err)
 
-	sendWorkflow := invite.NewSendWorkflow(f.InvStore, nopMailer{}, "http://localhost", discardLogger(), passthroughUnexpected())
+	sendWorkflow := invite.NewSendWorkflow(f.InvStore, nil, nopMailer{}, "http://localhost", discardLogger(), passthroughUnexpected())
 	invites := invite.NewService(f.InvStore, sendWorkflow, nil, false, discardLogger(), passthroughUnexpected())
 
 	h := handlers.NewInviteHandler(f.Deps, f.Orgs, invites)

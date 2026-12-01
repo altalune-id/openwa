@@ -1,6 +1,8 @@
 package templates
 
 import (
+	"strings"
+
 	"altalune.id/openwa/internal/web"
 	"altalune.id/openwa/internal/web/icons"
 )
@@ -13,6 +15,8 @@ type LoginView struct {
 	LastEmail  string
 	AdminForce bool
 	LocalAuth  bool
+	TermsURL   string
+	PrivacyURL string
 }
 
 templ LoginPage(d web.LayoutData, v LoginView) {
@@ -69,9 +73,87 @@ templ LoginPage(d web.LayoutData, v LoginView) {
 		if !v.LocalAuth && !d.Caps.ExternalIdentity {
 			<p class="mt-6 text-center text-sm text-base-content/70">{ d.Tr("login.no_method") }</p>
 		}
+		if parts := consentParts(d, v); len(parts) > 0 {
+			<p data-legal-links class="mt-8 text-center text-xs text-pretty text-base-content/70">
+				@consentSentence(parts)
+			</p>
+		}
 	</section>
 }
 
 templ LoginLayout(d web.LayoutData, v LoginView) {
 	@Layout(web.WithContent(d, LoginPage(d, v)))
 }
+
+type consentPart struct {
+	text  string
+	href  string
+	label string
+}
+
+const (
+	termsMark   = "\x00"
+	privacyMark = "\x01"
+)
+
+// NOTE: each login.consent_* string is split around its placeholders, so the locale owns the words and their order.
+func consentParts(d web.LayoutData, v LoginView) []consentPart {
+	var raw string
+	switch {
+	case v.TermsURL != "" && v.PrivacyURL != "":
+		raw = d.Tr("login.consent_both", "Terms", termsMark, "Privacy", privacyMark)
+	case v.TermsURL != "":
+		raw = d.Tr("login.consent_terms", "Terms", termsMark)
+	case v.PrivacyURL != "":
+		raw = d.Tr("login.consent_privacy", "Privacy", privacyMark)
+	default:
+		return nil
+	}
+	var parts []consentPart
+	for raw != "" {
+		i := strings.IndexAny(raw, termsMark+privacyMark)
+		if i < 0 {
+			parts = append(parts, consentPart{text: raw})
+			break
+		}
+		if i > 0 {
+			parts = append(parts, consentPart{text: raw[:i]})
+		}
+		if raw[i:i+1] == termsMark {
+			parts = append(parts, consentPart{href: v.TermsURL, label: d.Tr("title.terms")})
+		} else {
+			parts = append(parts, consentPart{href: v.PrivacyURL, label: d.Tr("title.privacy")})
+		}
+		raw = raw[i+1:]
+	}
+	return withMissingLinks(parts, v, d)
+}
+
+// SECURITY: a translation that lost a placeholder still shows every legal link, so consent never points at a document it does not link.
+func withMissingLinks(parts []consentPart, v LoginView, d web.LayoutData) []consentPart {
+	has := func(href string) bool {
+		for _, p := range parts {
+			if p.href == href {
+				return true
+			}
+		}
+		return false
+	}
+	for _, doc := range []consentPart{{href: v.TermsURL, label: d.Tr("title.terms")}, {href: v.PrivacyURL, label: d.Tr("title.privacy")}} {
+		if doc.href != "" && !has(doc.href) {
+			parts = append(parts, consentPart{text: " "}, doc)
+		}
+	}
+	return parts
+}
+
+templ consentSentence(parts []consentPart) {
+	for _, p := range parts {
+		if p.href != "" {
+			<a href={ templ.SafeURL(p.href) } class="link">{ p.label }</a>
+		} else {
+			{ p.text }
+		}
+	}
+}
+

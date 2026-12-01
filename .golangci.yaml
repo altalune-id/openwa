@@ -112,6 +112,8 @@ linters:
             - "!**/internal/dataplane/*.go"
             # Surface S7, not a domain package.
             - "!**/internal/mcp/auth.go"
+            # Limit refusal text, not the message domain, despite the colliding name.
+            - "!**/internal/limits/message.go"
           allow:
             - $gostd
             - github.com/google/uuid

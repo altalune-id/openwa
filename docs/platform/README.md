@@ -171,6 +171,81 @@ flowchart TB
 
 Exit is code 0: `context.Canceled` maps to `ExitOK` in `internal/cli/exit.go`.
 
+## Audit log
+
+`internal/platform/audit` appends one `audit_events` row per change, in the same
+transaction as the change. `audit.Recording{UoW, Rec}.Do` runs a write and its
+entry together and joins a caller's open transaction; its zero value records
+nothing. `Record` refuses to run outside a unit of work. Only allowlisted
+`Detail` keys reach the log, and a webhook URL is logged as its host only.
+
+| Action                                                                  | Owner of the unit of work                                                       |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `member.added`, `member.removed`                                        | `org.Service.AddMember`, `RemoveMember`                                         |
+| `member.joined`                                                         | `invite.AcceptWorkflow.join`, `user.OnboardWorkflow`                            |
+| `org.renamed`                                                           | `org.Service.Rename`                                                            |
+| `invite.sent`, `invite.revoked`                                         | `invite.SendWorkflow.Execute`, `invite.Service.Revoke`                          |
+| `apikey.created`, `apikey.granted`, `apikey.revoked`                    | `apikey.Service.saveMinted`, `promote`, `Revoke`                                |
+| `webhook.created`, `.updated`, `.deleted`                               | `webhook.Service.Create`, `Update`, `Delete`                                    |
+| `webhook.secret_rotated`, `webhook.secret_retired`                      | `webhook.Service.Rotate`, `RetireSecondary`                                     |
+| `limit.plan_set`, `.plan_cleared`, `.override_set`, `.override_deleted` | `openwa admin limits` and `/admin/limits`, in the system org's log              |
+| `user.suspended`, `user.unsuspended`                                    | `user.Service.Suspend`, `Unsuspend`, in the system org's log                    |
+| `support.entered`, `support.renewed`, `support.exited`                  | `/admin` assume, renew, exit and expiry, in the visited org's log, marked staff |
+
+## Rate limits
+
+`internal/platform/ratelimit` counts with GCRA in in-process `memory` stores, so limits are per
+instance. `Kernel.RateLimit` holds every bucket except the credential gate, which has its own
+`Kernel.CredentialLimit` store that admits new IPs when full. Every refusal is `RTL001` with
+`Retry-After` and a warn log naming the rule and subject.
+`rateLimit.enabled: false` turns every rule off, the credential gate included.
+
+| Rule                  | Subject                       | Budget                       | Where                                        |
+| --------------------- | ----------------------------- | ---------------------------- | -------------------------------------------- |
+| `auth-fail-ip`        | client IP                     | 20 per minute, burst 60      | control plane, data plane and MCP, pre-authn |
+| `api-principal`       | key or person                 | 600 per minute, burst 120    | after authn on every API surface             |
+| `api-org`             | org                           | 3000 per minute, burst 600   | after authn on every API surface             |
+| `device-create-org`   | org                           | 10 per hour                  | every new device row                         |
+| `device-link`         | caller and device             | 10 per 10 minutes, burst 5   | `device.Service.StartLink`                   |
+| `device-pair`         | caller and device             | 3 per hour                   | `device.Service.LinkWithPhone`               |
+| `device-pair-phone`   | target phone number           | 3 per hour, across every org | `device.Service.LinkWithPhone`               |
+| `device-link-org`     | org                           | 10 per hour                  | `StartLink` and `LinkWithPhone`              |
+| `message-send-device` | device                        | 60 per minute, burst 20      | `message.Service.Send`                       |
+| `message-send-org`    | org                           | 60 per minute, burst 20      | `message.Service.Send`                       |
+| `message-send-global` | the instance                  | 1200 per minute, burst 200   | `message.Service.Send`                       |
+| `invite-daily`        | org, from `invite.sent` audit | 50 per 24 hours              | `invite.SendWorkflow`                        |
+
+The credential gate charges every request that carries a credential (`Authorization` or
+`X-API-Key`) before authentication, and `authn.Throttled` refunds the charge when the credential
+is good, so a failure is what authentication decides, whatever status the transport answers with.
+A request whose context ends before authentication finishes keeps its charge.
+A request refused by a rate limit or a suspension keeps its charge too, except a key whose
+creator is suspended: it still answers 401 but gives the charge back. A person with no active
+org is charged `api-org` for the first org the request binds (`ratelimit.ChargeOrg`), and is
+refunded then, or when the request ends without binding one.
+The client IP is the `http.trustedProxyHops`-th `X-Forwarded-For` entry from the right, else the
+connection address; an IPv6 client is keyed by its /64.
+
+`Send` refuses `MSG012` once a device holds 100 queued messages, counted under the device row
+lock, and checks that before fetching a media URL. A refused send spends no bucket. Media URL
+fetches take one of 16 slots, one per org, and are refused at once when none is free; a fetch fails when headers take over 10
+seconds or the body falls below 64 KiB a second.
+
+## Support visits
+
+Staff open a visit from `/admin/orgs/{org}` with a reason (`SUP001` without one). The visit lives
+in the session as `session.Support` for 60 minutes; staff renew or exit it from the banner.
+
+| Rule                                                                                                 | Where                                                                        |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Only staff on a live visit to that org enter it; anyone else gets not found                          | `handlers.Deps.admitSupport`                                                 |
+| Every visit is read-only: transactions open `READ ONLY`                                              | `db.WithReadOnly`, `tenant.Context.ReadOnly`                                 |
+| Writes are refused with `SUP004`                                                                     | `tenant.RefuseInVisit` in each service; console non-GET in `RequireSignedIn` |
+| Message text, chat names, phone numbers, QR and pairing codes, webhook payloads are hidden           | `support.go` in `message`, `chat`, `contact`, `device`; `webhook.Service`    |
+| Opening a visit is logged as staff in the visited org and emails its owners in the same unit of work | `handlers.AdminHandler.PostAssume`                                           |
+
+`tenant.SupportVisit(ctx)` is the single check every service reads.
+
 ## Adding a primitive
 
 Steps, in order: [`howto/platform-primitive.md`](../howto/platform-primitive.md) — directory, port,

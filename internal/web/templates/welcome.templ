@@ -14,14 +14,19 @@ type WelcomeView struct {
 	ReturnTo       string
 	Error          string
 	ErrorCode      string
+	ServerError    bool
 }
 
 templ WelcomePage(d web.LayoutData, v WelcomeView) {
 	{{ nameField := FieldProps{ID: "welcome-name", Label: d.Tr("welcome.display_name_label"), Help: d.Tr("welcome.display_name_hint"), Required: true} }}
-	<section class="mx-auto max-w-xl">
-		@PageHeader(d, PageHeaderProps{Eyebrow: d.Tr("welcome.eyebrow"), Title: d.Tr("welcome.title"), Subtitle: d.Tr("welcome.subtitle_prefix") + v.Email + d.Tr("welcome.subtitle_suffix")})
+	<section class="mx-auto w-full max-w-sm">
+		@PageHeader(d, PageHeaderProps{Eyebrow: d.Tr("welcome.eyebrow"), Title: welcomeTitle(d, v), Subtitle: d.Tr("welcome.subtitle_prefix") + v.Email + d.Tr("welcome.subtitle_suffix")})
 		if v.Error != "" {
-			@ErrorBanner(d, v.Error, v.ErrorCode)
+			if v.ServerError {
+				@ErrorBanner(d, v.Error, v.ErrorCode)
+			} else {
+				<div role="alert" class="alert alert-soft alert-error mt-4 text-sm">{ v.Error }</div>
+			}
 		}
 		if v.TermsChangedOn != "" {
 			<div role="status" class="alert alert-soft alert-info mt-4 text-sm">{ d.Tr("welcome.terms_changed", "Date", v.TermsChangedOn) }</div>
@@ -37,18 +42,7 @@ templ WelcomePage(d web.LayoutData, v WelcomeView) {
 				<div class="flex items-start gap-2">
 					<input id="welcome-accept" name="accept_terms" type="checkbox" value="1" required class="checkbox checkbox-sm mt-0.5"/>
 					<label for="welcome-accept" class="text-sm text-base-content">
-						{ d.Tr("welcome.accept_prefix") }
-						if v.TermsURL != "" {
-							<a href={ templ.SafeURL(v.TermsURL) } target="_blank" rel="noopener" class="link">{ d.Tr("welcome.terms_link") }</a>
-						}
-						if v.TermsURL != "" && v.PrivacyURL != "" {
-							{ " " }{ d.Tr("welcome.and") }{ " " }
-						}
-						if v.PrivacyURL != "" {
-							<a href={ templ.SafeURL(v.PrivacyURL) } target="_blank" rel="noopener" class="link">{ d.Tr("welcome.privacy_link") }</a>{ d.Tr("welcome.accept_suffix") }
-						} else {
-							{ d.Tr("welcome.accept_suffix") }
-						}
+						@termsAcceptLine(d, v.TermsURL, v.PrivacyURL)
 					</label>
 				</div>
 			}
@@ -64,4 +58,24 @@ templ WelcomePage(d web.LayoutData, v WelcomeView) {
 
 templ WelcomeLayout(d web.LayoutData, v WelcomeView) {
 	@Layout(web.WithContent(d, WelcomePage(d, v)))
+}
+
+func welcomeTitle(d web.LayoutData, v WelcomeView) string {
+	if v.AskAccept && !v.AskDisplayName {
+		return d.Tr("welcome.title_terms")
+	}
+	return d.Tr("welcome.title")
+}
+
+templ termsAcceptLine(d web.LayoutData, termsURL, privacyURL string) {
+	{ d.Tr("welcome.accept_prefix") }
+	if termsURL != "" && privacyURL != "" {
+		<a href={ templ.SafeURL(termsURL) } target="_blank" rel="noopener" class="link">{ d.Tr("welcome.terms_link") }</a>{ d.Tr("welcome.and") }<a href={ templ.SafeURL(privacyURL) } target="_blank" rel="noopener" class="link">{ d.Tr("welcome.privacy_link") }</a>{ d.Tr("welcome.accept_suffix") }
+	} else if termsURL != "" {
+		<a href={ templ.SafeURL(termsURL) } target="_blank" rel="noopener" class="link">{ d.Tr("welcome.terms_link") }</a>{ d.Tr("welcome.accept_suffix") }
+	} else if privacyURL != "" {
+		<a href={ templ.SafeURL(privacyURL) } target="_blank" rel="noopener" class="link">{ d.Tr("welcome.privacy_link") }</a>{ d.Tr("welcome.accept_suffix") }
+	} else {
+		{ d.Tr("welcome.accept_suffix") }
+	}
 }

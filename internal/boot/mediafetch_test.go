@@ -25,7 +25,7 @@ func TestMediaFetcher_FetchesWithinTheLimit(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	f := newMediaFetcher(32, httpclient.WithAllowPrivateHosts(true))
+	f := newMediaFetcher(32, 4, httpclient.WithAllowPrivateHosts(true))
 
 	body, mime, err := f.Fetch(t.Context(), srv.URL+"/ok.png")
 	require.NoError(t, err)
@@ -46,7 +46,7 @@ func TestMediaFetcher_FetchesWithinTheLimit(t *testing.T) {
 func TestMediaFetcher_RefusesPrivateHosts(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("secret")) }))
 	t.Cleanup(srv.Close)
-	_, _, err := newMediaFetcher(1024).Fetch(t.Context(), srv.URL)
+	_, _, err := newMediaFetcher(1024, 4).Fetch(t.Context(), srv.URL)
 	require.True(t, message.IsMediaFetchError(err), "got %v", err)
 	require.ErrorContains(t, err, "private")
 }

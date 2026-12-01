@@ -105,6 +105,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("whatsapp.typingBeforeText", true)
 	v.SetDefault("whatsapp.senderIdlePoll", "2s")
 	v.SetDefault("outbox.idlePoll", "5s")
+	v.SetDefault("rateLimit.enabled", true)
 	v.SetDefault("mail.idlePoll", "10m")
 	v.SetDefault("notifications.disconnect.enabled", true)
 	v.SetDefault("notifications.disconnect.grace", "10m")
@@ -113,6 +114,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("retention.messageDays", 30)
 	v.SetDefault("media.store", "wa")
 	v.SetDefault("http.addr", ":5150")
+	v.SetDefault("http.trustedProxyHops", 0)
 	v.SetDefault("http.csp.enabled", true)
 	v.SetDefault("http.csp.reportOnly", false)
 
@@ -174,7 +176,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("i18n.defaultLocale", "en-US")
 
 	v.SetDefault("tokens.clockSkew", "60s")
-	v.SetDefault("tokens.introspection.maxPerMinute", 0)
+	v.SetDefault("tokens.introspection.maxPerMinute", 1200)
 }
 
 // Defaults returns a Config with the seeded defaults materialised as a typed value.

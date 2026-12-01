@@ -15,22 +15,30 @@ import (
 	pdb "altalune.id/openwa/internal/platform/db"
 	pgent "altalune.id/openwa/internal/platform/db/entity/postgres"
 	"altalune.id/openwa/internal/platform/events"
+	"altalune.id/openwa/internal/platform/outbox"
 	"altalune.id/openwa/internal/platform/tenant"
 )
 
 type postgresStore struct {
-	pool      pdb.Pool
-	pc        *tenant.PgConn
-	endpoints *pgent.WebhookEndpoints
-	attempts  *pgent.WebhookDeliveries
+	pool        pdb.Pool
+	pc          *tenant.PgConn
+	endpoints   *pgent.WebhookEndpoints
+	attempts    *pgent.WebhookDeliveries
+	outbox      *pgent.OutboxEntries
+	insertFirst string
+	existsFirst string
 }
 
 func newPostgresStore(pool pdb.Pool, pc *tenant.PgConn, schema, tablePrefix string) *postgresStore {
+	first := schema + "." + tablePrefix + "webhook_first_deliveries"
 	return &postgresStore{
-		pool:      pool,
-		pc:        pc,
-		endpoints: pgent.NewWebhookEndpoints(schema, tablePrefix),
-		attempts:  pgent.NewWebhookDeliveries(schema, tablePrefix),
+		insertFirst: "INSERT INTO " + first + " (org_id, project_id, event_type, delivered_at) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+		existsFirst: "SELECT EXISTS (SELECT 1 FROM " + first + " WHERE org_id = $1 AND project_id = $2 AND event_type = $3)",
+		pool:        pool,
+		pc:          pc,
+		endpoints:   pgent.NewWebhookEndpoints(schema, tablePrefix),
+		attempts:    pgent.NewWebhookDeliveries(schema, tablePrefix),
+		outbox:      pgent.NewOutboxEntries(schema, tablePrefix),
 	}
 }
 
@@ -360,6 +368,13 @@ func (s *postgresStore) saveAttempt(ctx context.Context, tx *sql.Tx, tc tenant.C
 		}
 		return fmt.Errorf("webhook.postgres.SaveAttempt: %w", err)
 	}
+	if a.StatusCode < 200 || a.StatusCode > 299 || a.Error != "" {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, s.insertFirst,
+		a.OrgID, a.ProjectID, string(a.EventType), a.CreatedAt); err != nil {
+		return fmt.Errorf("webhook.postgres.SaveAttempt: first delivery: %w", err)
+	}
 	return nil
 }
 
@@ -421,25 +436,41 @@ func (s *postgresStore) Delivered(ctx context.Context, t events.Type) (bool, err
 	if err != nil {
 		return false, err
 	}
-	stmt := postgres.SELECT(s.attempts.ID).
-		FROM(s.attempts).
-		WHERE(s.attempts.OrgID.EQ(postgres.UUID(tc.OrgID)).
-			AND(s.attempts.ProjectID.EQ(postgres.UUID(tc.ProjectID))).
-			AND(s.attempts.EventType.EQ(postgres.String(string(t)))).
-			AND(s.attempts.StatusCode.BETWEEN(postgres.Int(200), postgres.Int(299))).
-			AND(s.attempts.Error.EQ(postgres.String("")))).
-		LIMIT(1)
-	var rows []struct {
-		ID uuid.UUID `alias:"webhook_deliveries.id"`
-	}
-	readErr := stmt.QueryContext(ctx, tx, &rows)
-	if readErr != nil && !errors.Is(readErr, qrm.ErrNoRows) {
+	var ok bool
+	readErr := tx.QueryRowContext(ctx, s.existsFirst,
+		tc.OrgID, tc.ProjectID, string(t)).Scan(&ok)
+	if readErr != nil {
 		readErr = fmt.Errorf("webhook.postgres.Delivered: %w", readErr)
-	} else {
-		readErr = nil
 	}
 	if err := s.endTx(tx, owned, readErr); err != nil {
 		return false, err
 	}
-	return len(rows) > 0, nil
+	return ok, nil
+}
+
+func (s *postgresStore) PruneAttempts(ctx context.Context, before time.Time) (int64, error) {
+	tx, owned, tc, err := s.txAcquire(ctx)
+	if err != nil {
+		return 0, err
+	}
+	pending := postgres.SELECT(s.outbox.ID).FROM(s.outbox).
+		WHERE(s.outbox.ID.EQ(s.attempts.DeliveryID).
+			AND(s.outbox.OrgID.EQ(postgres.UUID(tc.OrgID))).
+			AND(s.outbox.Status.EQ(postgres.String(string(outbox.StatusPending)))))
+	stmt := s.attempts.DELETE().WHERE(s.attempts.OrgID.EQ(postgres.UUID(tc.OrgID)).
+		AND(s.attempts.CreatedAt.LT(postgres.TimestampzT(before.UTC()))).
+		AND(postgres.NOT(postgres.EXISTS(pending))))
+	var n int64
+	delErr := func() error {
+		res, err := stmt.ExecContext(ctx, tx)
+		if err != nil {
+			return fmt.Errorf("webhook.postgres.PruneAttempts: %w", err)
+		}
+		n, err = res.RowsAffected()
+		return err
+	}()
+	if txErr := s.endTx(tx, owned, delErr); txErr != nil {
+		return 0, txErr
+	}
+	return n, nil
 }

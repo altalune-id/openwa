@@ -437,3 +437,27 @@ func (s *postgresStore) latestByTargets(ctx context.Context, tx *sql.Tx, tc tena
 	}
 	return out, nil
 }
+
+func (s *postgresStore) PruneSettled(ctx context.Context, before time.Time) (int64, error) {
+	tx, owned, tc, err := s.txAcquire(ctx)
+	if err != nil {
+		return 0, err
+	}
+	cutoff := postgres.TimestampzT(before.UTC())
+	delivered := s.entries.Status.EQ(postgres.String(string(StatusDelivered))).AND(s.entries.DeliveredAt.LT(cutoff))
+	failed := s.entries.Status.EQ(postgres.String(string(StatusFailed))).AND(s.entries.NextAttemptAt.LT(cutoff))
+	stmt := s.entries.DELETE().WHERE(s.entries.OrgID.EQ(postgres.UUID(tc.OrgID)).AND(delivered.OR(failed)))
+	var n int64
+	delErr := func() error {
+		res, err := stmt.ExecContext(ctx, tx)
+		if err != nil {
+			return fmt.Errorf("outbox.postgres.PruneSettled: %w", err)
+		}
+		n, err = res.RowsAffected()
+		return err
+	}()
+	if txErr := s.endTx(tx, owned, delErr); txErr != nil {
+		return 0, txErr
+	}
+	return n, nil
+}

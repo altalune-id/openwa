@@ -253,3 +253,24 @@ func sameSecondary(stored, expected []byte) bool {
 	}
 	return bytes.Equal(stored, expected)
 }
+
+// PruneAttempts drops the org's attempts made before before; the fake has no outbox, so it keeps none back as pending.
+func (f *WebhookStore) PruneAttempts(ctx context.Context, before time.Time) (int64, error) {
+	tc, err := tenant.From(ctx)
+	if err != nil {
+		return 0, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	kept := f.attempts[:0]
+	var n int64
+	for _, a := range f.attempts {
+		if a.OrgID == tc.OrgID && a.CreatedAt.Before(before) {
+			n++
+			continue
+		}
+		kept = append(kept, a)
+	}
+	f.attempts = kept
+	return n, nil
+}

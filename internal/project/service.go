@@ -11,6 +11,8 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"altalune.id/openwa/internal/apperror"
+	"altalune.id/openwa/internal/limits"
+	"altalune.id/openwa/internal/platform/db"
 	"altalune.id/openwa/internal/platform/tenant"
 	slugs "altalune.id/openwa/slug"
 )
@@ -23,11 +25,31 @@ type Service struct {
 	store      Store
 	log        *slog.Logger
 	unexpected apperror.UnexpectedFunc
+	uow        tenant.UnitOfWork
+	limits     Limiter
+}
+
+// Limiter locks a subject's row and refuses a create past its limit.
+type Limiter interface {
+	Lock(ctx context.Context, subs ...limits.Subject) error
+	Check(ctx context.Context, key limits.Key, sub limits.Subject, used int64) error
+}
+
+// Option configures a Service.
+type Option func(*Service)
+
+// WithLimits holds every Create to the org's project limit.
+func WithLimits(l Limiter) Option {
+	return func(s *Service) { s.limits = l }
 }
 
 // NewService binds the service to its dependencies.
-func NewService(store Store, log *slog.Logger, unexpected apperror.UnexpectedFunc) *Service {
-	return &Service{store: store, log: log.With("module", "project"), unexpected: unexpected}
+func NewService(store Store, log *slog.Logger, unexpected apperror.UnexpectedFunc, uow tenant.UnitOfWork, opts ...Option) *Service {
+	s := &Service{store: store, log: log.With("module", "project"), unexpected: unexpected, uow: uow}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // Create constructs a Project inside orgID and persists it; an empty slug is generated.
@@ -44,14 +66,64 @@ func (s *Service) Create(ctx context.Context, orgID uuid.UUID, slug, name string
 	}
 
 	if chosen := strings.TrimSpace(slug); chosen != "" {
-		return s.createWithSlug(ctx, span, orgID, chosen, name, false)
+		return s.createInUnitOfWork(ctx, span, orgID, chosen, name)
 	}
 	return slugs.Retry(slugs.MaxAttempts, IsAlreadyExistsError, func(candidate string) (*Project, error) {
-		return s.createWithSlug(ctx, span, orgID, candidate, name, false)
+		return s.createInUnitOfWork(ctx, span, orgID, candidate, name)
 	})
 }
 
+// NOTE: joins a caller's unit of work, such as signup's org create, instead of nesting one.
+func (s *Service) createInUnitOfWork(ctx context.Context, span trace.Span, orgID uuid.UUID, chosen, name string) (*Project, error) {
+	var p *Project
+	create := func(ctx context.Context) error {
+		var err error
+		p, err = s.createWithSlug(ctx, span, orgID, chosen, name, false)
+		return err
+	}
+	run := s.uow
+	if _, ok := db.CurrentTx(ctx); ok {
+		run = func(ctx context.Context, fn func(ctx context.Context) error) error { return fn(ctx) }
+	}
+	if err := run(ctx, create); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// CreateAllowed returns the *limits.ReachedError a new project in orgID would be refused with, read without a lock.
+func (s *Service) CreateAllowed(ctx context.Context, orgID uuid.UUID) error {
+	if s.limits == nil {
+		return nil
+	}
+	existing, err := s.store.List(ctx, orgID)
+	if err != nil {
+		return s.unexpected(ctx, "project.CreateAllowed: count", err, "org_id", orgID)
+	}
+	return s.limits.Check(ctx, limits.OrgProjects, limits.Subject{Kind: limits.SubjectOrg, ID: orgID}, int64(len(existing)))
+}
+
+func (s *Service) checkProjectLimit(ctx context.Context, orgID uuid.UUID) error {
+	if s.limits == nil {
+		return nil
+	}
+	sub := limits.Subject{Kind: limits.SubjectOrg, ID: orgID}
+	if err := s.limits.Lock(ctx, sub); err != nil {
+		return s.unexpected(ctx, "project.Create: limit lock", err, "org_id", orgID)
+	}
+	existing, err := s.store.List(ctx, orgID)
+	if err != nil {
+		return s.unexpected(ctx, "project.Create: count", err, "org_id", orgID)
+	}
+	return s.limits.Check(ctx, limits.OrgProjects, sub, int64(len(existing)))
+}
+
 func (s *Service) createWithSlug(ctx context.Context, span trace.Span, orgID uuid.UUID, chosen, name string, system bool) (*Project, error) {
+	if !system {
+		if err := s.checkProjectLimit(ctx, orgID); err != nil {
+			return nil, err
+		}
+	}
 	_, err := s.store.BySlug(ctx, orgID, chosen)
 	if err == nil {
 		return nil, &AlreadyExistsError{Field: "slug", Value: chosen}

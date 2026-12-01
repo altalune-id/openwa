@@ -29,6 +29,7 @@ import (
 	"altalune.id/openwa/internal/onboard"
 	"altalune.id/openwa/internal/org"
 	"altalune.id/openwa/internal/platform"
+	"altalune.id/openwa/internal/platform/audit"
 	"altalune.id/openwa/internal/platform/authn"
 	"altalune.id/openwa/internal/platform/capabilities"
 	"altalune.id/openwa/internal/platform/config"
@@ -71,7 +72,7 @@ func buildDataHandler(cfg *config.Config, caps capabilities.Capabilities, slogge
 		Contacts: contactsForDataplane{svc: s.Contacts, devices: s.Devices},
 
 		MaxMediaBytes: cfg.WhatsApp.MediaMaxBytes,
-		Authz:         s.KeyAuthn,
+		Authz:         throttledDataplane(s.KeyAuthn, s.Throttle),
 		Caps:          caps,
 		Log:           slogger,
 	})
@@ -98,6 +99,10 @@ func buildWebHandler(
 	projects *project.Service,
 	invites *invite.Service,
 	onboards *onboard.Service,
+	signupInvites webhandlers.SignupInvites,
+	auditLog *audit.Recorder,
+	audited audit.Recording,
+	admin webhandlers.AdminDeps,
 	apiKeys *apikey.Service,
 	webhooks *webhook.Service,
 	devices *device.Service,
@@ -126,6 +131,7 @@ func buildWebHandler(
 	deps.Users = users
 	deps.I18n = bundle
 	deps.Attention = outages
+	deps.Audit = audited
 
 	authHandler := webhandlers.NewAuthHandler(deps, auths, users, orgs, projects, kernel.AltAuth, required)
 	onboardingHandler := webhandlers.NewOnboardingHandler(deps, users)
@@ -149,17 +155,23 @@ func buildWebHandler(
 	themeHandler := webhandlers.NewThemeHandler(deps)
 	tipsHandler := webhandlers.NewTipsHandler(deps)
 	welcomeHandler := webhandlers.NewWelcomeHandler(deps, users)
-	signupHandler := webhandlers.NewSignupHandler(deps, users, orgs, projects)
+	signupHandler := webhandlers.NewSignupHandler(deps, users, orgs, projects, signupInvites)
 	legalHandler := webhandlers.NewLegalHandler(deps)
+	activityHandler := webhandlers.NewActivityHandler(deps, orgs, auditLog)
+
+	appHandlers := []web.Register{
+		authHandler, onboardingHandler, onboardHandler, homeHandler, orgHandler, projectHandler, overviewHandler, deviceHandler, rulesHandler, inboxHandler, contactsHandler, settingsHandler, apiKeyHandler, webhookHandler, connectHandler, developersHandler, inviteHandler, unsubscribeHandler, localeHandler, themeHandler, tipsHandler, welcomeHandler, signupHandler, legalHandler, activityHandler,
+	}
+	if caps.SupportAccess {
+		appHandlers = append(appHandlers, webhandlers.NewAdminHandler(deps, admin))
+	}
 
 	errTmpl := webmw.LogError{Log: slogger}
 
 	return web.NewServerWithRoutes(web.ServerOpts{
-		BasePath: cfg.HTTP.BasePath,
-		HealthOK: healthOK,
-		AppHandlers: []web.Register{
-			authHandler, onboardingHandler, onboardHandler, homeHandler, orgHandler, projectHandler, overviewHandler, deviceHandler, rulesHandler, inboxHandler, contactsHandler, settingsHandler, apiKeyHandler, webhookHandler, connectHandler, developersHandler, inviteHandler, unsubscribeHandler, localeHandler, themeHandler, tipsHandler, welcomeHandler, signupHandler, legalHandler,
-		},
+		BasePath:         cfg.HTTP.BasePath,
+		HealthOK:         healthOK,
+		AppHandlers:      appHandlers,
 		APIHandler:       apiHandler,
 		DataHandler:      dataHandler,
 		IngestHandler:    buildIngestHandler(cfg, slogger),
@@ -237,6 +249,7 @@ func surfaceChains(
 				Store:  kernel.Sessions,
 				Secret: web.DeriveKey(kernel.StateSecret, web.PurposeSession),
 			}),
+			webhandlers.ActiveMemo,
 			webmw.Tenant,
 			i18npkg.Middleware(i18npkg.MiddlewareOpts{
 				Bundle:     bundle,
@@ -247,15 +260,19 @@ func surfaceChains(
 			webhandlers.WelcomeGate(cfg.HTTP.BasePath, cfg.Compliance.RequireAcceptance, termsSince),
 			webmw.Flash(web.DeriveKey(kernel.StateSecret, web.PurposeFlash), cfg.HTTP.BasePath, cfg.HTTP.CookieSecure),
 		}),
-		Control: edge,
+		Control: slices.Concat(edge, []web.Middleware{
+			credentialGate(cfg, kernel, "resource_exhausted"),
+		}),
 		Data: slices.Concat(edge, []web.Middleware{
 			webmw.RecoverJSON(reporter.Unexpected),
+			credentialGate(cfg, kernel, "rate_limited"),
 		}),
 		Ingest: slices.Concat(edge, []web.Middleware{
 			webmw.RecoverJSON(reporter.Unexpected),
 		}),
 		MCP: slices.Concat(edge, []web.Middleware{
 			webmw.RecoverJSON(reporter.Unexpected),
+			credentialGate(cfg, kernel, apperror.CodeRateLimited),
 		}),
 	}
 }
