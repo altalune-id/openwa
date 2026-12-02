@@ -76,6 +76,7 @@ type Services struct {
 	Chats      *chat.Service
 	Contacts   *contact.Service
 	Messages   *message.Service
+	SendSlots  *message.SendSlots
 	Alerts     *alert.Service
 	Outages    *whatsapp.Outages
 
@@ -344,6 +345,7 @@ func buildServices(cfg *config.Config, k *platform.Kernel, caps capabilities.Cap
 		Onboard:      onboardWorkflow,
 		Authn:        chain,
 		Throttle:     throttle,
+		SendSlots:    message.NewSendSlots(message.DefaultMaxConcurrentSends),
 		KeyAuthn:     keyAuthn,
 		APIKeys:      keys,
 		APIKeyUsage:  keyUsage,

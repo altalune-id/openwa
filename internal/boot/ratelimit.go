@@ -45,21 +45,26 @@ func authFailRule() ratelimit.Rule {
 	return ratelimit.Rule{Name: "auth-fail-ip", Rate: 20, Per: time.Minute, Burst: 60}
 }
 
+func publicReadRule() ratelimit.Rule {
+	return ratelimit.Rule{Name: "public-read-ip", Rate: 60, Per: time.Minute, Burst: 30}
+}
+
 type credentialJanitor struct{ *memory.Store }
 
 func (c credentialJanitor) Name() string { return "ratelimit.credential-janitor" }
 
 // SECURITY: forged tokens from one IP stop here before the issuer's introspection budget, which every tenant shares.
-func credentialGate(cfg *config.Config, kernel *platform.Kernel, code string) web.Middleware {
+func credentialGate(cfg *config.Config, kernel *platform.Kernel, code string, anonymous ratelimit.Rule) web.Middleware {
 	if !cfg.RateLimit.Enabled || kernel.CredentialLimit == nil {
 		return func(next http.Handler) http.Handler { return next }
 	}
 	return webmw.CredentialGate{
-		Limiter: kernel.CredentialLimit,
-		Rule:    authFailRule(),
-		Hops:    cfg.HTTP.TrustedProxyHops,
-		Code:    code,
-		Log:     kernel.Log,
+		Limiter:   kernel.CredentialLimit,
+		Rule:      authFailRule(),
+		Anonymous: anonymous,
+		Hops:      cfg.HTTP.TrustedProxyHops,
+		Code:      code,
+		Log:       kernel.Log,
 	}.Wrap
 }
 

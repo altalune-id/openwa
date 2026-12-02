@@ -33,6 +33,7 @@ import (
 	"altalune.id/openwa/internal/platform/authn"
 	"altalune.id/openwa/internal/platform/capabilities"
 	"altalune.id/openwa/internal/platform/config"
+	"altalune.id/openwa/internal/platform/ratelimit"
 	"altalune.id/openwa/internal/platform/session"
 	"altalune.id/openwa/internal/platform/tokens"
 	"altalune.id/openwa/internal/project"
@@ -50,6 +51,7 @@ func buildAPIHandler(cfg *config.Config, k *platform.Kernel, s *Services, resour
 	srv.Resource = resource
 	srv.APIKeys = s.APIKeys
 	srv.Messages, srv.Chats, srv.Contacts = s.Messages, s.Chats, s.Contacts
+	srv.SendSlots = s.SendSlots
 	if !cfg.API.Enabled {
 		return srv, nil
 	}
@@ -72,6 +74,7 @@ func buildDataHandler(cfg *config.Config, caps capabilities.Capabilities, slogge
 		Contacts: contactsForDataplane{svc: s.Contacts, devices: s.Devices},
 
 		MaxMediaBytes: cfg.WhatsApp.MediaMaxBytes,
+		SendSlots:     s.SendSlots,
 		Authz:         throttledDataplane(s.KeyAuthn, s.Throttle),
 		Caps:          caps,
 		Log:           slogger,
@@ -261,18 +264,21 @@ func surfaceChains(
 			webmw.Flash(web.DeriveKey(kernel.StateSecret, web.PurposeFlash), cfg.HTTP.BasePath, cfg.HTTP.CookieSecure),
 		}),
 		Control: slices.Concat(edge, []web.Middleware{
-			credentialGate(cfg, kernel, "resource_exhausted"),
+			webmw.Deadline(controlBudget),
+			credentialGate(cfg, kernel, "resource_exhausted", ratelimit.Rule{}),
 		}),
 		Data: slices.Concat(edge, []web.Middleware{
 			webmw.RecoverJSON(reporter.Unexpected),
-			credentialGate(cfg, kernel, "rate_limited"),
+			webmw.Deadline(dataBudget),
+			credentialGate(cfg, kernel, "rate_limited", publicReadRule()),
 		}),
 		Ingest: slices.Concat(edge, []web.Middleware{
 			webmw.RecoverJSON(reporter.Unexpected),
 		}),
 		MCP: slices.Concat(edge, []web.Middleware{
 			webmw.RecoverJSON(reporter.Unexpected),
-			credentialGate(cfg, kernel, apperror.CodeRateLimited),
+			webmw.Deadline(mcpBudget),
+			credentialGate(cfg, kernel, apperror.CodeRateLimited, ratelimit.Rule{}),
 		}),
 	}
 }

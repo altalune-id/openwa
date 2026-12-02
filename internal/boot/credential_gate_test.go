@@ -86,3 +86,17 @@ func TestRateLimit_DisabledRefusesNothing(t *testing.T) {
 		require.Equal(t, http.StatusUnauthorized, rec.Code, "attempt %d", i+1)
 	}
 }
+
+// SECURITY: anonymous data-plane reads from one IP stop at the edge once the budget runs out, before any org or project lookup.
+func TestAnonymousReads_RefusedPerIP_DataPlane(t *testing.T) {
+	f := newDataplaneFixture(t, dataplaneOpts{enabled: true, publicReads: true})
+	const publicReadBurst = 30
+	for i := range publicReadBurst {
+		rec := serveOn(t, f, httptest.NewRequest(http.MethodGet, "/api/v1/orgs/nope/projects/nope/posts", nil))
+		require.NotEqual(t, http.StatusTooManyRequests, rec.Code, "attempt %d", i+1)
+	}
+	last := serveOn(t, f, httptest.NewRequest(http.MethodGet, f.postsURL, nil))
+	assert.Equal(t, http.StatusTooManyRequests, last.Code, last.Body.String())
+	assert.Contains(t, last.Body.String(), `"code":"rate_limited"`)
+	assert.NotEmpty(t, last.Header().Get("Retry-After"))
+}

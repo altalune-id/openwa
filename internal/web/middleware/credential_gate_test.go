@@ -169,3 +169,27 @@ func TestCredentialGate_SettlesADeferredOrgCharge(t *testing.T) {
 		require.Equal(t, http.StatusOK, call(h, "192.0.2.9", "Authorization", "Bearer good").Code)
 	}
 }
+
+// SECURITY: an anonymous flood from one IP stops at the gate before the handler resolves anything in the store.
+func TestCredentialGate_ChargesAnonymousRequestsPerIP(t *testing.T) {
+	var calls atomic.Int32
+	gate := middleware.CredentialGate{
+		Limiter:   memory.New(0),
+		Rule:      ratelimit.Rule{Name: "auth-fail-ip", Rate: 2, Per: time.Minute, Burst: 2},
+		Anonymous: ratelimit.Rule{Name: "public-read-ip", Rate: 3, Per: time.Minute, Burst: 3},
+		Code:      "rate_limited",
+	}
+	h := gate.Wrap(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	for range 3 {
+		require.Equal(t, http.StatusNotFound, call(h, "192.0.2.40").Code)
+	}
+	rec := call(h, "192.0.2.40")
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
+	assert.Contains(t, rec.Body.String(), `"code":"rate_limited"`)
+	assert.EqualValues(t, 3, calls.Load(), "the refused request never reached the handler")
+	assert.Equal(t, http.StatusNotFound, call(h, "192.0.2.41").Code, "another IP has its own budget")
+}

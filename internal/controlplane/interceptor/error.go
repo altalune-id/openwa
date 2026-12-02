@@ -28,6 +28,9 @@ func Wrap(unexpected apperror.UnexpectedFunc) connect.UnaryInterceptorFunc {
 // Translate converts err into the canonical connect.Error envelope this surface uses for every error.
 func Translate(ctx context.Context, err error, unexpected apperror.UnexpectedFunc) error {
 	ae, ok := apperror.AsAppError(err)
+	if !ok && errors.Is(err, context.DeadlineExceeded) {
+		return connect.NewError(connect.CodeDeadlineExceeded, errors.New("request took too long"))
+	}
 	if !ok {
 		if unexpected != nil {
 			ae = unexpected(ctx, "api: unexpected", err)

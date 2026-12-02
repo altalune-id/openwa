@@ -48,7 +48,7 @@ func (h *Handler) sendMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	deviceID := dev.ID
-	releaseOrg, err := h.slots.org(req.scope.orgID)
+	releaseOrg, err := h.slots.Org(req.scope.orgID)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -60,7 +60,7 @@ func (h *Handler) sendMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// SECURITY: a bounded number of sends hold their decoded media at once, so concurrent large uploads cannot exhaust memory.
-	releaseSend, err := h.slots.send()
+	releaseSend, err := h.slots.Send()
 	if err != nil {
 		h.fail(w, r, err)
 		return

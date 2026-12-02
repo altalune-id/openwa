@@ -11,12 +11,10 @@ import (
 
 	"github.com/google/uuid"
 
+	"altalune.id/openwa/internal/message"
 	"altalune.id/openwa/internal/platform/capabilities"
 	"altalune.id/openwa/internal/platform/session"
 )
-
-// DefaultMaxConcurrentSends is how many sends reach WhatsApp at once; twice as many may be in flight counting the body read, and one org may hold half.
-const DefaultMaxConcurrentSends = 4
 
 // Posts is the driven port the data plane reads posts through.
 type Posts interface {
@@ -132,7 +130,7 @@ type Handler struct {
 	chats    Chats
 	contacts Contacts
 	maxSend  int64
-	slots    *sendSlots
+	slots    *message.SendSlots
 	basePath string
 	authz    Authorizer
 	caps     Capabilities
@@ -194,8 +192,10 @@ type HandlerParams struct {
 	Chats         Chats
 	Contacts      Contacts
 	MaxMediaBytes int64
-	// MaxConcurrentSends is how many sends reach WhatsApp at once, with twice as many in flight counting the body read and half per org; zero means DefaultMaxConcurrentSends.
+	// MaxConcurrentSends is how many sends reach WhatsApp at once, with twice as many in flight counting the body read and half per org; zero means message.DefaultMaxConcurrentSends.
 	MaxConcurrentSends int
+	// SendSlots is the process-wide send pool shared with the other send surfaces; nil builds one from MaxConcurrentSends.
+	SendSlots *message.SendSlots
 }
 
 // NewHandler builds the data plane's REST handler, mounted under BasePath.
@@ -205,6 +205,9 @@ func NewHandler(p HandlerParams) http.Handler {
 		log = slog.Default()
 	}
 
+	if p.SendSlots == nil {
+		p.SendSlots = message.NewSendSlots(cmp.Or(p.MaxConcurrentSends, message.DefaultMaxConcurrentSends))
+	}
 	h := &Handler{
 		mux:      http.NewServeMux(),
 		resolver: resolver{orgs: p.Orgs, projects: p.Projects},
@@ -214,7 +217,7 @@ func NewHandler(p HandlerParams) http.Handler {
 		chats:    p.Chats,
 		contacts: p.Contacts,
 		maxSend:  p.MaxMediaBytes*4/3 + 1<<20,
-		slots:    newSendSlots(cmp.Or(p.MaxConcurrentSends, DefaultMaxConcurrentSends)),
+		slots:    p.SendSlots,
 		basePath: p.BasePath,
 		authz:    p.Authz,
 		caps:     p.Caps,
