@@ -118,17 +118,6 @@ func IsPayloadTooLargeError(err error) bool {
 	return errors.As(err, &target)
 }
 
-// UnavailableError reports a request abandoned while waiting for capacity.
-type UnavailableError struct{}
-
-func (*UnavailableError) Error() string { return "dataplane: unavailable" }
-
-// IsUnavailableError reports whether err is an *UnavailableError.
-func IsUnavailableError(err error) bool {
-	var target *UnavailableError
-	return errors.As(err, &target)
-}
-
 type errorBody struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
@@ -191,7 +180,7 @@ func statusFor(err error) failure {
 		return failure{status: http.StatusConflict, code: "in_progress"}
 	case IsBadRequestError(err), isInvalidPost(err), isInvalidDevice(err), isInvalidMessaging(err):
 		return failure{status: http.StatusBadRequest, code: "bad_request"}
-	case whatsapp.IsNotOwnedError(err), IsUnavailableError(err):
+	case whatsapp.IsNotOwnedError(err):
 		return failure{status: http.StatusServiceUnavailable, code: "unavailable"}
 	case whatsapp.IsUnsupportedError(err):
 		return failure{status: http.StatusNotImplemented, code: "not_implemented"}

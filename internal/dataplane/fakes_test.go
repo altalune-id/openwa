@@ -204,6 +204,7 @@ type fakeAuthz struct {
 	orgID      uuid.UUID
 	projectIDs []uuid.UUID
 	resources  []uuid.UUID
+	otherOrgs  map[uuid.UUID]uuid.UUID
 }
 
 func (f *fakeAuthz) Authenticate(_ context.Context, raw string) (session.Principal, error) {
@@ -253,7 +254,7 @@ func (f *fakeAuthz) tenant(ctx context.Context, raw, scope string, orgID, projec
 	if err != nil {
 		return session.Principal{}, err
 	}
-	if orgID != f.orgID || !slices.Contains(f.projectIDs, projectID) {
+	if (orgID != f.orgID || !slices.Contains(f.projectIDs, projectID)) && (f.otherOrgs[orgID] != projectID || projectID == uuid.Nil) {
 		return session.Principal{}, &authn.UnauthorizedError{}
 	}
 	if !slices.Contains(f.scopes, scope) {
@@ -418,6 +419,7 @@ type env struct {
 	deviceBPub   string
 	scoped       *projectDevices
 	sendLimit    int
+	otherOrgs    map[string]uuid.UUID
 }
 
 func newEnv(published bool) *env {
@@ -458,6 +460,15 @@ func newEnv(published bool) *env {
 	return e
 }
 
+func (e *env) addOrg(slug string) string {
+	orgID, projectID := uuid.New(), uuid.New()
+	if e.otherOrgs == nil {
+		e.otherOrgs, e.authz.otherOrgs = map[string]uuid.UUID{}, map[uuid.UUID]uuid.UUID{}
+	}
+	e.otherOrgs[slug], e.authz.otherOrgs[orgID] = orgID, projectID
+	return "/api/v1/orgs/" + slug + "/projects/main"
+}
+
 func (e *env) logger() *slog.Logger {
 	if e.log != nil {
 		return e.log
@@ -470,18 +481,24 @@ func (e *env) handler() http.Handler {
 	if e.keyAuthz != nil {
 		authz = e.keyAuthz
 	}
+	orgs := fakeOrgs{"acme": {ID: e.orgID}}
+	projects := fakeProjects{
+		{orgID: e.orgID, slug: "main"}:  {ID: e.projectID},
+		{orgID: e.orgID, slug: "other"}: {ID: e.altProjectID},
+	}
+	for slug, orgID := range e.otherOrgs {
+		orgs[slug] = dataplane.OrgRef{ID: orgID}
+		projects[projectKey{orgID: orgID, slug: "main"}] = dataplane.ProjectRef{ID: e.authz.otherOrgs[orgID]}
+	}
 	return dataplane.NewHandler(dataplane.HandlerParams{
 		BasePath: "/api/v1",
-		Orgs:     fakeOrgs{"acme": {ID: e.orgID}},
-		Projects: fakeProjects{
-			{orgID: e.orgID, slug: "main"}:  {ID: e.projectID},
-			{orgID: e.orgID, slug: "other"}: {ID: e.altProjectID},
-		},
-		Posts:   e.posts,
-		Devices: e.scoped,
-		Authz:   authz,
-		Caps:    e.caps,
-		Log:     e.logger(),
+		Orgs:     orgs,
+		Projects: projects,
+		Posts:    e.posts,
+		Devices:  e.scoped,
+		Authz:    authz,
+		Caps:     e.caps,
+		Log:      e.logger(),
 
 		Messages: e.messages, Chats: e.chats, Contacts: e.contacts, MaxMediaBytes: 1 << 20, MaxConcurrentSends: e.sendLimit,
 	})

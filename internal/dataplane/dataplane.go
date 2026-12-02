@@ -15,7 +15,7 @@ import (
 	"altalune.id/openwa/internal/platform/session"
 )
 
-// DefaultMaxConcurrentSends bounds the sends in flight, each of which can hold several times whatsapp.mediaMaxBytes in memory.
+// DefaultMaxConcurrentSends is how many sends reach WhatsApp at once; twice as many may be in flight counting the body read, and one org may hold half.
 const DefaultMaxConcurrentSends = 4
 
 // Posts is the driven port the data plane reads posts through.
@@ -132,7 +132,7 @@ type Handler struct {
 	chats    Chats
 	contacts Contacts
 	maxSend  int64
-	sendSlot chan struct{}
+	slots    *sendSlots
 	basePath string
 	authz    Authorizer
 	caps     Capabilities
@@ -194,7 +194,7 @@ type HandlerParams struct {
 	Chats         Chats
 	Contacts      Contacts
 	MaxMediaBytes int64
-	// MaxConcurrentSends bounds sends in flight; zero means DefaultMaxConcurrentSends.
+	// MaxConcurrentSends is how many sends reach WhatsApp at once, with twice as many in flight counting the body read and half per org; zero means DefaultMaxConcurrentSends.
 	MaxConcurrentSends int
 }
 
@@ -214,7 +214,7 @@ func NewHandler(p HandlerParams) http.Handler {
 		chats:    p.Chats,
 		contacts: p.Contacts,
 		maxSend:  p.MaxMediaBytes*4/3 + 1<<20,
-		sendSlot: make(chan struct{}, cmp.Or(p.MaxConcurrentSends, DefaultMaxConcurrentSends)),
+		slots:    newSendSlots(cmp.Or(p.MaxConcurrentSends, DefaultMaxConcurrentSends)),
 		basePath: p.BasePath,
 		authz:    p.Authz,
 		caps:     p.Caps,
