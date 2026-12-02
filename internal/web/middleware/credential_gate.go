@@ -16,9 +16,11 @@ import (
 type CredentialGate struct {
 	Limiter ratelimit.Limiter
 	Rule    ratelimit.Rule
-	Hops    int
-	Code    string
-	Log     *slog.Logger
+	// Anonymous charges each request without a credential against the client IP; the zero Rule lets them through.
+	Anonymous ratelimit.Rule
+	Hops      int
+	Code      string
+	Log       *slog.Logger
 }
 
 // Wrap guards next; a nil Limiter passes every request through.
@@ -31,22 +33,31 @@ func (g CredentialGate) Wrap(next http.Handler) http.Handler {
 		log = slog.Default()
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if authn.CredentialFromHeader(r.Header) == "" {
-			next.ServeHTTP(w, r)
-			return
+		rule := g.Rule
+		anonymous := authn.CredentialFromHeader(r.Header) == ""
+		if anonymous {
+			if g.Anonymous.Name == "" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			rule = g.Anonymous
 		}
 		ctx := r.Context()
 		subject := ratelimit.IPSubject(web.ClientIP(r, g.Hops))
-		key := ratelimit.Key(g.Rule, subject)
-		res, err := g.Limiter.Allow(ctx, key, g.Rule)
+		key := ratelimit.Key(rule, subject)
+		res, err := g.Limiter.Allow(ctx, key, rule)
 		if err != nil {
-			log.ErrorContext(ctx, "ratelimit: credential gate", "rule", g.Rule.Name, "err", err)
+			log.ErrorContext(ctx, "ratelimit: credential gate", "rule", rule.Name, "err", err)
 			next.ServeHTTP(w, r)
 			return
 		}
 		if !res.Allowed {
-			log.WarnContext(ctx, "ratelimit: refused", "rule", g.Rule.Name, "subject", subject, "retry_after", res.RetryAfter.String())
-			g.refuse(w, &ratelimit.LimitedError{Rule: g.Rule.Name, RetryAfter: res.RetryAfter})
+			log.WarnContext(ctx, "ratelimit: refused", "rule", rule.Name, "subject", subject, "retry_after", res.RetryAfter.String())
+			g.refuse(w, &ratelimit.LimitedError{Rule: rule.Name, RetryAfter: res.RetryAfter})
+			return
+		}
+		if anonymous {
+			next.ServeHTTP(w, r)
 			return
 		}
 		refund := func() {

@@ -85,6 +85,11 @@ type apiKeyAs struct{ bound bool }
 
 func newMsgHarnessAs(t *testing.T, key *apiKeyAs, deviceNames ...string) *msgHarness {
 	t.Helper()
+	return buildMsgHarness(t, key, nil, deviceNames...)
+}
+
+func buildMsgHarness(t *testing.T, key *apiKeyAs, slots *message.SendSlots, deviceNames ...string) *msgHarness {
+	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	reporter := apperror.NewReporter(log, false)
 	orgID := uuid.New()
@@ -147,6 +152,7 @@ func newMsgHarnessAs(t *testing.T, key *apiKeyAs, deviceNames ...string) *msgHar
 	srv := controlplane.New(nil, kernel, nil, nil, orgSvc, projectSvc, nil, nil, nil, nil, nil, nil, deviceSvc)
 	srv.Authn = authn.Chain{apikey.NewAuthenticator(keyStore, nil, apikey.Scheme{}, fakes.NewMembers()), tokens.NewAuthenticator(kernel.Verifier, authn.Scheme{Prefix: apikey.DefaultPrefix})}
 	srv.Messages, srv.Chats, srv.Contacts = msgs, chats, contacts
+	srv.SendSlots = slots
 	ts := httptest.NewServer(srv.Handler(""))
 	t.Cleanup(ts.Close)
 	return &msgHarness{server: ts, tc: tc, sibling: sibling, devices: devices, groups: groups, store: store, keyPlain: keyPlain, other: otherProj.ID}
@@ -173,6 +179,37 @@ func TestMessageService_SendAutoResolvesTheOnlyDevice(t *testing.T) {
 	require.Equal(t, h.devices[0].PublicID, resp.Msg.GetMessage().GetDeviceId())
 	require.Regexp(t, `^msg_[A-Za-z0-9_-]{16}$`, resp.Msg.GetMessage().GetId(), "the RPC answers with public ids only")
 	require.Regexp(t, `^cht_[A-Za-z0-9_-]{16}$`, resp.Msg.GetMessage().GetChatId())
+}
+
+// SECURITY: Connect and MCP sends share the data plane's send pool, so a full pool or a spent org share refuses at once instead of queueing.
+func TestMessageService_FullSendPoolIsRefusedAtOnce(t *testing.T) {
+	slots := message.NewSendSlots(2)
+	h := buildMsgHarness(t, nil, slots, "sales-01")
+	c := messagev1connect.NewMessageServiceClient(http.DefaultClient, h.server.URL+"/api")
+	send := func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_, err := c.Send(ctx, bearer(&messagev1.SendRequest{To: "628111222333", Text: "held"}))
+		return err
+	}
+
+	releaseOrg, err := slots.Org(h.tc.OrgID)
+	require.NoError(t, err)
+	err = send()
+	require.Equal(t, connect.CodeResourceExhausted, connectCode(err), "the org's share is spent: %v", err)
+	releaseOrg()
+
+	releaseSend, err := slots.Send()
+	require.NoError(t, err)
+	releaseOther, err := slots.Send()
+	require.NoError(t, err)
+	err = send()
+	require.Equal(t, connect.CodeResourceExhausted, connectCode(err), "every send slot is held: %v", err)
+	require.Empty(t, h.store.All(), "a refused send queued nothing")
+	releaseSend()
+	releaseOther()
+
+	require.NoError(t, send(), "freed slots admit the next send")
 }
 
 func TestMessageService_SendWithTwoDevicesNamesTheCandidates(t *testing.T) {

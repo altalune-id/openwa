@@ -23,14 +23,15 @@ type MessageService struct {
 	messages *message.Service
 	chats    *chat.Service
 	scope    messagingScope
+	slots    *message.SendSlots
 	projects *project.Service
 	orgs     *org.Service
 	baseURL  string
 }
 
 // NewMessageService binds the handler to its collaborators.
-func NewMessageService(messages *message.Service, chats *chat.Service, devices *device.Service, projects *project.Service, orgs *org.Service, baseURL string, log *slog.Logger) *MessageService {
-	return &MessageService{log: log, messages: messages, chats: chats, scope: newMessagingScope(orgs, projects, devices), projects: projects, orgs: orgs, baseURL: baseURL}
+func NewMessageService(messages *message.Service, chats *chat.Service, devices *device.Service, projects *project.Service, orgs *org.Service, slots *message.SendSlots, baseURL string, log *slog.Logger) *MessageService {
+	return &MessageService{log: log, messages: messages, chats: chats, scope: newMessagingScope(orgs, projects, devices), slots: slots, projects: projects, orgs: orgs, baseURL: baseURL}
 }
 
 // Send queues one message through the request's device, or the project's only device.
@@ -43,6 +44,21 @@ func (s *MessageService) Send(ctx context.Context, req *connect.Request[messagev
 	if err != nil {
 		return nil, err
 	}
+	tc, err := tenant.From(tctx)
+	if err != nil {
+		return nil, err
+	}
+	// SECURITY: the body is already decoded here, so both slots are taken together and refused at once when full.
+	releaseOrg, err := s.slots.Org(tc.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseOrg()
+	releaseSend, err := s.slots.Send()
+	if err != nil {
+		return nil, err
+	}
+	defer releaseSend()
 	in := message.SendInput{To: req.Msg.GetTo(), Text: req.Msg.GetText(), ReplyTo: req.Msg.GetReplyTo(), Mentions: req.Msg.GetMentions(), MarkReadFirst: req.Msg.GetMarkReadFirst()}
 	if md := req.Msg.GetMedia(); md != nil {
 		in.Media = &message.MediaInput{Bytes: md.GetData(), URL: md.GetUrl(), Mime: md.GetMime(), Filename: md.GetFilename(), Caption: md.GetCaption(), Voice: md.GetVoice()}

@@ -2,6 +2,7 @@ package dataplane
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -180,7 +181,7 @@ func statusFor(err error) failure {
 		return failure{status: http.StatusConflict, code: "in_progress"}
 	case IsBadRequestError(err), isInvalidPost(err), isInvalidDevice(err), isInvalidMessaging(err):
 		return failure{status: http.StatusBadRequest, code: "bad_request"}
-	case whatsapp.IsNotOwnedError(err):
+	case whatsapp.IsNotOwnedError(err), errors.Is(err, context.DeadlineExceeded):
 		return failure{status: http.StatusServiceUnavailable, code: "unavailable"}
 	case whatsapp.IsUnsupportedError(err):
 		return failure{status: http.StatusNotImplemented, code: "not_implemented"}

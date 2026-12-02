@@ -3,6 +3,7 @@ package interceptor_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -96,6 +97,25 @@ func TestWrap_UnknownErrorRoutesThroughUnexpected(t *testing.T) {
 	}
 	if cerr.Code() != connect.CodeInternal {
 		t.Errorf("code = %v, want Internal", cerr.Code())
+	}
+}
+
+func TestWrap_DeadlineIsDeadlineExceededNotUnexpected(t *testing.T) {
+	called := false
+	unexpected := func(_ context.Context, _ string, cause error, _ ...any) *apperror.AppError {
+		called = true
+		return apperror.New(apperror.CodeUnexpectedError, cause.Error(), codes.Internal,
+			&apperrorv1.ErrorDetail{Code: apperror.CodeUnexpectedError}).WithCause(cause)
+	}
+	next := connect.UnaryFunc(func(_ context.Context, _ connect.AnyRequest) (connect.AnyResponse, error) {
+		return nil, fmt.Errorf("join group: %w", context.DeadlineExceeded)
+	})
+	_, err := interceptor.Wrap(unexpected)(next)(context.Background(), newReq())
+	if called {
+		t.Error("a deadline was reported as unexpected")
+	}
+	if got := connect.CodeOf(err); got != connect.CodeDeadlineExceeded {
+		t.Errorf("code = %v, want DeadlineExceeded", got)
 	}
 }
 

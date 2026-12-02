@@ -78,6 +78,8 @@ type Server struct {
 	Messages *message.Service
 	Chats    *chat.Service
 	Contacts *contact.Service
+	// SendSlots is the process-wide send pool shared with the data plane; nil gives this server a pool of its own.
+	SendSlots *message.SendSlots
 
 	AuthSvc    *AuthService
 	TodoSvc    *TodoService
@@ -171,7 +173,11 @@ func (s *Server) Handler(basePath string) http.Handler {
 	if s.Cfg != nil {
 		baseURL = strings.TrimRight(s.Cfg.HTTP.BaseURL, "/") + s.Cfg.HTTP.BasePath
 	}
-	s.MessageSvc = NewMessageService(s.Messages, s.Chats, s.Devices, s.Projects, s.Orgs, baseURL, s.logger())
+	slots := s.SendSlots
+	if slots == nil {
+		slots = message.NewSendSlots(message.DefaultMaxConcurrentSends)
+	}
+	s.MessageSvc = NewMessageService(s.Messages, s.Chats, s.Devices, s.Projects, s.Orgs, slots, baseURL, s.logger())
 	s.ChatSvc = NewChatService(s.Chats, s.Messages, s.Devices, s.Projects, s.Orgs)
 	s.ContactSvc = NewContactService(s.Contacts, s.Devices, s.Projects, s.Orgs)
 

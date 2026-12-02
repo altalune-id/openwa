@@ -24,7 +24,6 @@ const (
 	mediaHeaderTimeout = 10 * time.Second
 	mediaSpeedWindow   = 5 * time.Second
 	mediaMinSpeed      = 64 << 10
-	mediaBusyRetry     = 5 * time.Second
 )
 
 // SECURITY: built on httpclient.New, whose dial filter refuses private and loopback addresses.
@@ -51,7 +50,7 @@ func newMediaFetcher(maxBytes int64, slots int, opts ...httpclient.Option) *http
 
 // SECURITY: a busy pool or an org already fetching is refused at once, so waiting callers cannot pile up behind slow hosts.
 func (f *httpFetcher) acquire(ctx context.Context) (func(), error) {
-	busy := &ratelimit.LimitedError{Rule: "media-fetch", RetryAfter: mediaBusyRetry}
+	busy := &ratelimit.LimitedError{Rule: "media-fetch", RetryAfter: message.BusyRetry}
 	org := uuid.Nil
 	if tc, err := tenant.From(ctx); err == nil {
 		org = tc.OrgID
