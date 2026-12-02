@@ -1,5 +1,7 @@
 package handlers
 
+import "net/http"
+
 // WebhookErrorRuleOf returns the key, refusal flag and max of the rule matching err.
 func WebhookErrorRuleOf(err error) (key string, refusal bool, maxLen int) {
 	r := lookupWebhookError(err)
@@ -24,3 +26,8 @@ func QuickstartSnippets(base, device string) (send, verify map[string]string, pa
 	}
 	return send, verify, p, err
 }
+
+func (s OrgScope) Request() *http.Request { return s.req }
+
+// ActivityLimitLabelKey returns the label key the activity page shows for a limit key.
+func ActivityLimitLabelKey(key string) string { return activityLimitKey(key) }

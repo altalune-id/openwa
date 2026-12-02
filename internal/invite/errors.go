@@ -215,3 +215,47 @@ func IsMembershipMissingError(err error) bool {
 	_, ok := errors.AsType[*MembershipMissingError](err)
 	return ok
 }
+
+// OwnerRequiredError reports that only an owner of the org may invite an owner.
+type OwnerRequiredError struct{}
+
+func (*OwnerRequiredError) Error() string { return "invite: only an owner can invite an owner" }
+
+// ToAppError converts the typed error into the wire envelope.
+func (*OwnerRequiredError) ToAppError() *apperror.AppError {
+	return apperror.New(
+		apperror.CodeInviteOwnerRequired,
+		"Only an owner can invite an owner",
+		codes.PermissionDenied,
+		&apperrorv1.ErrorDetail{Code: apperror.CodeInviteOwnerRequired, Meta: map[string]string{"field": "role"}},
+	)
+}
+
+// IsOwnerRequiredError reports whether err's tree contains an *OwnerRequiredError.
+func IsOwnerRequiredError(err error) bool {
+	_, ok := errors.AsType[*OwnerRequiredError](err)
+	return ok
+}
+
+// AlreadyInvitedError refuses a second pending invite to the same address in one org.
+type AlreadyInvitedError struct{}
+
+func (*AlreadyInvitedError) Error() string {
+	return "invite: this address already has a pending invite"
+}
+
+// ToAppError converts the typed error into the wire envelope.
+func (*AlreadyInvitedError) ToAppError() *apperror.AppError {
+	return apperror.New(
+		apperror.CodeInviteAlreadySent,
+		"This address already has a pending invite. Revoke it before sending another.",
+		codes.AlreadyExists,
+		&apperrorv1.ErrorDetail{Code: apperror.CodeInviteAlreadySent, Meta: map[string]string{"field": "email"}},
+	)
+}
+
+// IsAlreadyInvitedError reports whether err's tree contains an *AlreadyInvitedError.
+func IsAlreadyInvitedError(err error) bool {
+	_, ok := errors.AsType[*AlreadyInvitedError](err)
+	return ok
+}

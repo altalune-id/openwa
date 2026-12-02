@@ -45,7 +45,7 @@ func TestSendWorkflow_Execute_HappyPath(t *testing.T) {
 	unex := 0
 	frozen := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	wf := invite.NewSendWorkflow(
-		store, mail, "https://openwa.example.test/",
+		store, nil, mail, "https://openwa.example.test/",
 		newTestLogger(), noopUnexpected(&unex),
 		invite.WithTokenGen(fixedTokenGen("raw-token-XYZ")),
 		invite.WithClock(func() time.Time { return frozen }),
@@ -84,7 +84,7 @@ func TestSendWorkflow_Execute_DefaultsTTL(t *testing.T) {
 	t.Parallel()
 	store := fakes.NewInvite()
 	unex := 0
-	wf := invite.NewSendWorkflow(store, &recordingMailer{}, "", newTestLogger(), noopUnexpected(&unex),
+	wf := invite.NewSendWorkflow(store, nil, &recordingMailer{}, "", newTestLogger(), noopUnexpected(&unex),
 		invite.WithTokenGen(fixedTokenGen("t")))
 	tc := tenant.Context{OrgID: uuid.New(), UserID: uuid.New()}
 	ctx := tenant.Into(context.Background(), tc)
@@ -99,7 +99,7 @@ func TestSendWorkflow_Execute_DefaultsTTL(t *testing.T) {
 
 func TestSendWorkflow_Execute_InvalidRole(t *testing.T) {
 	t.Parallel()
-	wf := invite.NewSendWorkflow(fakes.NewInvite(), &recordingMailer{}, "", newTestLogger(), noopUnexpected(nil),
+	wf := invite.NewSendWorkflow(fakes.NewInvite(), nil, &recordingMailer{}, "", newTestLogger(), noopUnexpected(nil),
 		invite.WithTokenGen(fixedTokenGen("t")))
 	tc := tenant.Context{OrgID: uuid.New(), UserID: uuid.New()}
 	ctx := tenant.Into(context.Background(), tc)
@@ -111,7 +111,7 @@ func TestSendWorkflow_Execute_InvalidRole(t *testing.T) {
 
 func TestSendWorkflow_Execute_InvalidEmail(t *testing.T) {
 	t.Parallel()
-	wf := invite.NewSendWorkflow(fakes.NewInvite(), &recordingMailer{}, "", newTestLogger(), noopUnexpected(nil),
+	wf := invite.NewSendWorkflow(fakes.NewInvite(), nil, &recordingMailer{}, "", newTestLogger(), noopUnexpected(nil),
 		invite.WithTokenGen(fixedTokenGen("t")))
 	tc := tenant.Context{OrgID: uuid.New(), UserID: uuid.New()}
 	ctx := tenant.Into(context.Background(), tc)
@@ -123,7 +123,7 @@ func TestSendWorkflow_Execute_InvalidEmail(t *testing.T) {
 
 func TestSendWorkflow_Execute_MissingTenant(t *testing.T) {
 	t.Parallel()
-	wf := invite.NewSendWorkflow(fakes.NewInvite(), &recordingMailer{}, "", newTestLogger(), noopUnexpected(nil),
+	wf := invite.NewSendWorkflow(fakes.NewInvite(), nil, &recordingMailer{}, "", newTestLogger(), noopUnexpected(nil),
 		invite.WithTokenGen(fixedTokenGen("t")))
 	_, err := wf.Execute(context.Background(), invite.SendRequest{Email: "a@b.co", Role: invite.RoleMember})
 	if !tenant.IsMissingError(err) {
@@ -136,7 +136,7 @@ func TestSendWorkflow_Execute_MailerFailure(t *testing.T) {
 	store := fakes.NewInvite()
 	mail := &recordingMailer{err: errors.New("smtp down")}
 	unex := 0
-	wf := invite.NewSendWorkflow(store, mail, "", newTestLogger(), noopUnexpected(&unex),
+	wf := invite.NewSendWorkflow(store, nil, mail, "", newTestLogger(), noopUnexpected(&unex),
 		invite.WithTokenGen(fixedTokenGen("t")))
 	tc := tenant.Context{OrgID: uuid.New(), UserID: uuid.New()}
 	ctx := tenant.Into(context.Background(), tc)
@@ -158,7 +158,7 @@ func TestSendWorkflow_Execute_StoreFailure(t *testing.T) {
 	store.SaveErr = errors.New("db down")
 	store.StickyError = true
 	unex := 0
-	wf := invite.NewSendWorkflow(store, &recordingMailer{}, "", newTestLogger(), noopUnexpected(&unex),
+	wf := invite.NewSendWorkflow(store, nil, &recordingMailer{}, "", newTestLogger(), noopUnexpected(&unex),
 		invite.WithTokenGen(fixedTokenGen("t")))
 	tc := tenant.Context{OrgID: uuid.New(), UserID: uuid.New()}
 	ctx := tenant.Into(context.Background(), tc)
@@ -174,7 +174,7 @@ func TestSendWorkflow_Execute_StoreFailure(t *testing.T) {
 func TestSendWorkflow_Execute_TokenGenFailure(t *testing.T) {
 	t.Parallel()
 	unex := 0
-	wf := invite.NewSendWorkflow(fakes.NewInvite(), &recordingMailer{}, "", newTestLogger(), noopUnexpected(&unex),
+	wf := invite.NewSendWorkflow(fakes.NewInvite(), nil, &recordingMailer{}, "", newTestLogger(), noopUnexpected(&unex),
 		invite.WithTokenGen(func() (string, string, error) { return "", "", errors.New("rand down") }))
 	tc := tenant.Context{OrgID: uuid.New(), UserID: uuid.New()}
 	ctx := tenant.Into(context.Background(), tc)

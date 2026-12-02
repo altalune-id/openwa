@@ -21,6 +21,8 @@ const (
 	CodeUserInvalidName      = "USR005"
 	CodeUserEmailUnverified  = "USR006"
 	CodeUserIdentityConflict = "USR007"
+	CodeUserSuspended        = "USR008"
+	CodeUserStaffProtected   = "USR009"
 
 	CodeOrgNotFound          = "ORG001"
 	CodeOrgAlreadyExists     = "ORG002"
@@ -33,6 +35,7 @@ const (
 	CodeOrgSelfRemoval       = "ORG009"
 	CodeOrgOwnerRemoval      = "ORG010"
 	CodeOrgManagerRequired   = "ORG011"
+	CodeOrgChoiceRequired    = "ORG012"
 
 	CodeProjectNotFound        = "PRJ001"
 	CodeProjectAlreadyExists   = "PRJ002"
@@ -40,11 +43,13 @@ const (
 	CodeProjectSystemProtected = "PRJ004"
 	CodeProjectUnresolved      = "PRJ005"
 
-	CodeInviteNotFound    = "INV001"
-	CodeInviteExpired     = "INV002"
-	CodeInviteAlreadyUsed = "INV003"
-	CodeInviteInvalidRole = "INV004"
-	CodeInviteDisabled    = "INV005"
+	CodeInviteNotFound      = "INV001"
+	CodeInviteExpired       = "INV002"
+	CodeInviteAlreadyUsed   = "INV003"
+	CodeInviteInvalidRole   = "INV004"
+	CodeInviteDisabled      = "INV005"
+	CodeInviteOwnerRequired = "INV006"
+	CodeInviteAlreadySent   = "INV007"
 
 	CodeSignupRequired = "SGN001"
 
@@ -95,6 +100,7 @@ const (
 	CodeAPIKeyExpiryTooLong      = "APK012"
 	CodeAPIKeyInvalidResource    = "APK013"
 	CodeAPIKeyDeviceBindingScope = "APK014"
+	CodeAPIKeyWiderThanCreator   = "APK015"
 
 	CodeWebhookEndpointNotFound     = "WHK001"
 	CodeWebhookInvalidURL           = "WHK002"
@@ -135,6 +141,7 @@ const (
 	CodeMessageMediaUnavailable = "MSG009"
 	CodeMessageInvalidRetention = "MSG010"
 	CodeMessageMediaFetch       = "MSG011"
+	CodeMessageQueueFull        = "MSG012"
 
 	CodeChatNotFound        = "CHT001"
 	CodeChatVersionMismatch = "CHT002"
@@ -150,4 +157,10 @@ const (
 	CodeAlertNoRecipients            = "ALR005"
 	CodeAlertInvalidUnsubscribeToken = "ALR006"
 	CodeAlertTooManyRecipients       = "ALR007"
+
+	CodeLimitReached = "LIM001"
+	CodeRateLimited  = "RTL001"
+
+	CodeSupportReasonRequired = "SUP001"
+	CodeSupportReadOnly       = "SUP004"
 )

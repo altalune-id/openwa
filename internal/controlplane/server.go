@@ -91,7 +91,7 @@ type Server struct {
 	ChatSvc    *ChatService
 	ContactSvc *ContactService
 
-	Authn authn.Chain
+	Authn authn.Authenticator
 	// Resource is the control plane's protected resource, named in every 401 and 403 challenge; nil sends none.
 	Resource *tokens.Resource
 
@@ -131,10 +131,10 @@ func New(
 		Devices:    devices,
 
 		AuthSvc:    NewAuthService(orgs),
-		TodoSvc:    NewTodoService(todos, todoStore, projects),
-		BlogSvc:    NewBlogService(posts, categories, tags, projects),
-		ProjectSvc: NewProjectService(projects),
-		DeviceSvc:  NewDeviceService(devices, projects),
+		TodoSvc:    NewTodoService(todos, todoStore, projects, orgs),
+		BlogSvc:    NewBlogService(posts, categories, tags, projects, orgs),
+		ProjectSvc: NewProjectService(orgs, projects),
+		DeviceSvc:  NewDeviceService(devices, projects, orgs),
 		MemberSvc:  NewMemberService(orgs),
 	}
 	if cfg != nil {
@@ -166,14 +166,14 @@ var (
 func (s *Server) Handler(basePath string) http.Handler {
 	opts := s.handlerOptions()
 	// NOTE: built here, not in New, since s.APIKeys isn't set until after New returns.
-	s.APIKeySvc = NewAPIKeyService(s.APIKeys, s.Projects)
+	s.APIKeySvc = NewAPIKeyService(s.APIKeys, s.Projects, s.Orgs)
 	baseURL := ""
 	if s.Cfg != nil {
 		baseURL = strings.TrimRight(s.Cfg.HTTP.BaseURL, "/") + s.Cfg.HTTP.BasePath
 	}
 	s.MessageSvc = NewMessageService(s.Messages, s.Chats, s.Devices, s.Projects, s.Orgs, baseURL, s.logger())
-	s.ChatSvc = NewChatService(s.Chats, s.Messages, s.Devices, s.Projects)
-	s.ContactSvc = NewContactService(s.Contacts, s.Devices, s.Projects)
+	s.ChatSvc = NewChatService(s.Chats, s.Messages, s.Devices, s.Projects, s.Orgs)
+	s.ContactSvc = NewContactService(s.Contacts, s.Devices, s.Projects, s.Orgs)
 
 	inner := http.NewServeMux()
 	todoPath, todoHandler := todov1connect.NewTodoServiceHandler(s.TodoSvc, opts...)

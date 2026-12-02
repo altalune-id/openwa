@@ -14,18 +14,20 @@ import (
 	"altalune.id/openwa/internal/platform/session"
 	"altalune.id/openwa/internal/platform/tenant"
 	"altalune.id/openwa/internal/todo"
+	"altalune.id/openwa/internal/webhook"
 	"altalune.id/openwa/scheduler"
 )
 
 //nolint:gochecknoglobals // Immutable wiring manifest; not runtime state.
-var schedulerDomains = []string{"todo", "session", "message", "alert"}
+var schedulerDomains = []string{"todo", "session", "message", "alert", "webhook"}
 
-func schedulerProviders(s *Services, sessions session.Store, loc scheduler.LocationFunc, log *slog.Logger) []scheduler.Provider {
+func schedulerProviders(s *Services, sessions session.Store, events webhook.OutboxPruner, loc scheduler.LocationFunc, log *slog.Logger) []scheduler.Provider {
 	return []scheduler.Provider{
 		todo.NewScheduler(s.Todos, log, loc),
 		session.NewScheduler(sessions, log),
 		message.NewScheduler(s.Messages, log, loc),
 		alert.NewScheduler(s.Alerts),
+		webhook.NewScheduler(s.WebhookStore, events, log, loc),
 	}
 }
 
@@ -57,7 +59,7 @@ func buildScheduler(
 		return nil, err
 	}
 
-	providers := schedulerProviders(s, k.Sessions, loc, log)
+	providers := schedulerProviders(s, k.Sessions, k.Outbox, loc, log)
 	if wErr := assertSchedulerWiring(providers); wErr != nil {
 		return nil, wErr
 	}

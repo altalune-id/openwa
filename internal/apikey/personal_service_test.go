@@ -166,12 +166,8 @@ func TestRevokePersonalOfIsPermanentAndScoped(t *testing.T) {
 
 type unreachableMembers struct{}
 
-func (unreachableMembers) RequireManager(context.Context, uuid.UUID, uuid.UUID) error {
-	return errors.New("connection refused")
-}
-
-func (unreachableMembers) RequireMember(context.Context, uuid.UUID, uuid.UUID) error {
-	return errors.New("connection refused")
+func (unreachableMembers) CreatorRole(context.Context, uuid.UUID, uuid.UUID) (apikey.CreatorRole, error) {
+	return apikey.CreatorRole{}, errors.New("connection refused")
 }
 
 func TestAPersonalTokenDuringAMembershipOutageIsUnavailable(t *testing.T) {
@@ -199,7 +195,7 @@ func TestAnOrgLevelScopeNeedsAManagerOwner(t *testing.T) {
 	all := apikey.ProjectGrant{All: true}
 
 	_, _, err := f.svc.MintPersonal(f.ctx(t, f.alice), "x", org, all, in(time.Hour))
-	assert.True(t, orgpkg.IsNotManagerError(err), "a plain member must not mint an org-level scope, got %v", err)
+	assert.True(t, apikey.IsWiderThanCreatorError(err), "a plain member must not mint an org-level scope, got %v", err)
 
 	_, plaintext, err := f.svc.MintPersonal(f.ctx(t, f.admin), "admin", org, all, in(time.Hour))
 	require.NoError(t, err)

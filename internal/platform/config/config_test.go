@@ -135,6 +135,7 @@ func TestValidate_ModeInvariants(t *testing.T) {
 			name: "cloud without oidc fails",
 			mutate: func(c *Config) {
 				c.Mode = ModeCloud
+				c.Compliance.ContactEmail = "help@example.com"
 				c.Genesis = GenesisConfig{}
 				c.OIDC = OIDCConfig{}
 			},
@@ -144,6 +145,7 @@ func TestValidate_ModeInvariants(t *testing.T) {
 			name: "cloud without oidc clientID fails",
 			mutate: func(c *Config) {
 				c.Mode = ModeCloud
+				c.Compliance.ContactEmail = "help@example.com"
 				c.Genesis = GenesisConfig{}
 				c.OIDC = OIDCConfig{Issuer: "https://iss.example.com"}
 			},
@@ -160,6 +162,7 @@ func TestValidate_ModeInvariants(t *testing.T) {
 			name: "cloud without an encryption key fails",
 			mutate: func(c *Config) {
 				c.Mode = ModeCloud
+				c.Compliance.ContactEmail = "help@example.com"
 				c.OIDC = OIDCConfig{Issuer: "https://iss.example.com", ClientID: "c", ClientSecret: "s"}
 				c.Genesis = GenesisConfig{Email: "root@example.com"}
 				c.Security.EncryptionKey = ""
@@ -170,6 +173,7 @@ func TestValidate_ModeInvariants(t *testing.T) {
 			name: "cloud with full oidc + postgres + genesis + singleton org (no break-glass) is allowed",
 			mutate: func(c *Config) {
 				c.Mode = ModeCloud
+				c.Compliance.ContactEmail = "help@example.com"
 				c.OIDC = OIDCConfig{Issuer: "https://iss.example.com", ClientID: "c", ClientSecret: "s"}
 				c.Genesis = GenesisConfig{Email: "root@example.com", Password: "s3cret", BreakGlass: true}
 			},
@@ -179,6 +183,7 @@ func TestValidate_ModeInvariants(t *testing.T) {
 			name: "cloud with break-glass and genesis password is allowed",
 			mutate: func(c *Config) {
 				c.Mode = ModeCloud
+				c.Compliance.ContactEmail = "help@example.com"
 				c.OIDC = OIDCConfig{Issuer: "https://iss.example.com", ClientID: "c", ClientSecret: "s"}
 				c.Genesis = GenesisConfig{Email: "root@example.com", Password: "s3cret", BreakGlass: true}
 			},
@@ -188,6 +193,7 @@ func TestValidate_ModeInvariants(t *testing.T) {
 			name: "cloud with email only (no password, no break-glass) is allowed",
 			mutate: func(c *Config) {
 				c.Mode = ModeCloud
+				c.Compliance.ContactEmail = "help@example.com"
 				c.OIDC = OIDCConfig{Issuer: "https://iss.example.com", ClientID: "c", ClientSecret: "s"}
 				c.Genesis = GenesisConfig{Email: "root@example.com"}
 			},
@@ -197,6 +203,7 @@ func TestValidate_ModeInvariants(t *testing.T) {
 			name: "cloud with password but no break-glass fails",
 			mutate: func(c *Config) {
 				c.Mode = ModeCloud
+				c.Compliance.ContactEmail = "help@example.com"
 				c.OIDC = OIDCConfig{Issuer: "https://iss.example.com", ClientID: "c", ClientSecret: "s"}
 				c.Genesis = GenesisConfig{Email: "root@example.com", Password: "s3cret"}
 			},
@@ -206,6 +213,7 @@ func TestValidate_ModeInvariants(t *testing.T) {
 			name: "cloud without genesis email fails",
 			mutate: func(c *Config) {
 				c.Mode = ModeCloud
+				c.Compliance.ContactEmail = "help@example.com"
 				c.OIDC = OIDCConfig{Issuer: "https://iss.example.com", ClientID: "c", ClientSecret: "s"}
 				c.Genesis = GenesisConfig{}
 			},
@@ -215,6 +223,7 @@ func TestValidate_ModeInvariants(t *testing.T) {
 			name: "cloud without singleton org slug is allowed: the slug is prefill only",
 			mutate: func(c *Config) {
 				c.Mode = ModeCloud
+				c.Compliance.ContactEmail = "help@example.com"
 				c.OIDC = OIDCConfig{Issuer: "https://iss.example.com", ClientID: "c", ClientSecret: "s"}
 				c.Genesis = GenesisConfig{Email: "root@example.com", Password: "s3cret", BreakGlass: true}
 				c.Tenant.SingletonOrg.Slug = ""
@@ -225,6 +234,7 @@ func TestValidate_ModeInvariants(t *testing.T) {
 			name: "cloud without singleton org name fails",
 			mutate: func(c *Config) {
 				c.Mode = ModeCloud
+				c.Compliance.ContactEmail = "help@example.com"
 				c.OIDC = OIDCConfig{Issuer: "https://iss.example.com", ClientID: "c", ClientSecret: "s"}
 				c.Genesis = GenesisConfig{Email: "root@example.com", Password: "s3cret", BreakGlass: true}
 				c.Tenant.SingletonOrg.Name = ""
@@ -235,6 +245,7 @@ func TestValidate_ModeInvariants(t *testing.T) {
 			name: "cloud without a state secret fails",
 			mutate: func(c *Config) {
 				c.Mode = ModeCloud
+				c.Compliance.ContactEmail = "help@example.com"
 				c.OIDC = OIDCConfig{Issuer: "https://iss.example.com", ClientID: "c", ClientSecret: "s"}
 				c.Genesis = GenesisConfig{Email: "root@example.com"}
 				c.HTTP.StateSecret = ""
@@ -245,6 +256,7 @@ func TestValidate_ModeInvariants(t *testing.T) {
 			name: "cloud with a state secret is allowed",
 			mutate: func(c *Config) {
 				c.Mode = ModeCloud
+				c.Compliance.ContactEmail = "help@example.com"
 				c.OIDC = OIDCConfig{Issuer: "https://iss.example.com", ClientID: "c", ClientSecret: "s"}
 				c.Genesis = GenesisConfig{Email: "root@example.com"}
 			},
@@ -319,6 +331,7 @@ func TestValidate_ModeInvariants(t *testing.T) {
 			name: "cloud with genesis password alone fails",
 			mutate: func(c *Config) {
 				c.Mode = ModeCloud
+				c.Compliance.ContactEmail = "help@example.com"
 				c.OIDC = OIDCConfig{Issuer: "https://iss.example.com", ClientID: "c", ClientSecret: "s"}
 				c.Genesis = GenesisConfig{Password: "x", BreakGlass: true}
 			},
@@ -382,6 +395,9 @@ func TestSchedulerConfig_GetTimezone(t *testing.T) {
 
 func TestDefaults_SchedulerAndDBKeys(t *testing.T) {
 	cfg := Defaults()
+	if !cfg.RateLimit.Enabled {
+		t.Error("rateLimit.enabled must default true")
+	}
 	if !cfg.Scheduler.Enabled {
 		t.Error("scheduler.enabled must default true")
 	}

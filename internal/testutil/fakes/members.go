@@ -6,14 +6,17 @@ import (
 
 	"github.com/google/uuid"
 
+	"altalune.id/openwa/internal/apikey"
 	"altalune.id/openwa/internal/org"
 )
 
 // Members is an in-memory membership gate for tests: seated users are members, and seated managers also manage.
 type Members struct {
-	mu       sync.Mutex
-	roles    map[[2]uuid.UUID]org.Role
-	everyone bool
+	mu        sync.Mutex
+	roles     map[[2]uuid.UUID]org.Role
+	everyone  bool
+	lookups   int
+	suspended map[uuid.UUID]bool
 }
 
 // NewMembers returns a gate with nobody seated.
@@ -56,6 +59,35 @@ func (m *Members) role(orgID, userID uuid.UUID) (org.Role, bool) {
 	}
 	r, ok := m.roles[[2]uuid.UUID{orgID, userID}]
 	return r, ok
+}
+
+// CreatorRole reports userID's standing in orgID, counting each call as one membership lookup.
+func (m *Members) CreatorRole(_ context.Context, orgID, userID uuid.UUID) (apikey.CreatorRole, error) {
+	m.mu.Lock()
+	m.lookups++
+	m.mu.Unlock()
+	r, ok := m.role(orgID, userID)
+	m.mu.Lock()
+	suspended := m.suspended[userID]
+	m.mu.Unlock()
+	return apikey.CreatorRole{Member: ok, Manager: ok && r.CanManage(), Suspended: suspended}, nil
+}
+
+// Suspend marks userID suspended for CreatorRole.
+func (m *Members) Suspend(userID uuid.UUID) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.suspended == nil {
+		m.suspended = map[uuid.UUID]bool{}
+	}
+	m.suspended[userID] = true
+}
+
+// Lookups counts the CreatorRole calls so far.
+func (m *Members) Lookups() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.lookups
 }
 
 // RequireManager refuses with *org.NotManagerError unless userID is a seated manager of orgID.

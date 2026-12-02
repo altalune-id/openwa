@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"google.golang.org/grpc/codes"
@@ -17,6 +18,7 @@ import (
 	apperrorv1 "altalune.id/openwa/gen/go/apperror/v1"
 	"altalune.id/openwa/internal/apperror"
 	"altalune.id/openwa/internal/platform/authn"
+	"altalune.id/openwa/internal/platform/ratelimit"
 	"altalune.id/openwa/internal/platform/session"
 	"altalune.id/openwa/internal/platform/tokens"
 	rootmcp "altalune.id/openwa/mcp"
@@ -42,6 +44,14 @@ func Authenticate(a authn.Authenticator, resource tokens.Resource, log *slog.Log
 					log.ErrorContext(r.Context(), "mcp: credential check unavailable", slog.String("reason", reason))
 				}
 				writeUnavailable(r.Context(), w)
+				return
+			}
+			if ae, ok := refusal(err); ok {
+				writeRefused(r.Context(), w, ae)
+				return
+			}
+			if le, ok := ratelimit.AsLimitedError(err); ok {
+				writeLimited(r.Context(), w, le)
 				return
 			}
 			if err != nil {
@@ -162,6 +172,31 @@ func writeInsufficientScope(ctx context.Context, w http.ResponseWriter, challeng
 		Code:    apperror.CodeForbidden,
 		Message: "credential lacks the required scope",
 	}))
+}
+
+// SECURITY: only a valid credential whose holder is refused, such as a suspended person, says why; a bad credential stays the masked 401.
+func refusal(err error) (*apperror.AppError, bool) {
+	if !authn.IsRefusedError(err) {
+		return nil, false
+	}
+	return apperror.AsAppError(err)
+}
+
+// NOTE: no WWW-Authenticate: MCP clients answer any challenge by signing in again, which loops for a suspended person.
+func writeRefused(ctx context.Context, w http.ResponseWriter, ae *apperror.AppError) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusForbidden)
+	_ = json.NewEncoder(w).Encode(AttachContext(ctx, rootmcp.ErrorPayload{Code: ae.Code(), Message: ae.Message()}))
+}
+
+func writeLimited(ctx context.Context, w http.ResponseWriter, le *ratelimit.LimitedError) {
+	ae := le.ToAppError()
+	w.Header().Set("Retry-After", strconv.Itoa(le.RetryAfterSeconds()))
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusTooManyRequests)
+	_ = json.NewEncoder(w).Encode(AttachContext(ctx, rootmcp.ErrorPayload{Code: ae.Code(), Message: ae.Message()}))
 }
 
 // NOTE: no WWW-Authenticate, so a client keeps its token through an issuer or database outage.

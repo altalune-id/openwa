@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"altalune.id/openwa/internal/apperror"
+	"altalune.id/openwa/internal/platform/audit"
 	"altalune.id/openwa/internal/platform/tenant"
 )
 
@@ -23,13 +24,22 @@ type Service struct {
 	send       *SendWorkflow
 	accept     *AcceptWorkflow
 	enabled    bool
+	audit      audit.Recording
 	log        *slog.Logger
 	unexpected apperror.UnexpectedFunc
 }
 
+// ServiceOption configures a Service.
+type ServiceOption func(*Service)
+
+// WithRevokeAudit records each revoked invite in the unit of work that deletes it.
+func WithRevokeAudit(r audit.Recording) ServiceOption {
+	return func(s *Service) { s.audit = r }
+}
+
 // NewService binds the service to its dependencies; enabled=false blocks Send with InvitesDisabledError.
-func NewService(store Store, send *SendWorkflow, accept *AcceptWorkflow, enabled bool, log *slog.Logger, unexpected apperror.UnexpectedFunc) *Service {
-	return &Service{
+func NewService(store Store, send *SendWorkflow, accept *AcceptWorkflow, enabled bool, log *slog.Logger, unexpected apperror.UnexpectedFunc, opts ...ServiceOption) *Service {
+	s := &Service{
 		store:      store,
 		send:       send,
 		accept:     accept,
@@ -37,6 +47,10 @@ func NewService(store Store, send *SendWorkflow, accept *AcceptWorkflow, enabled
 		log:        log.With("module", "invite"),
 		unexpected: unexpected,
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // Enabled reports whether invite issuance is allowed for this deployment.
@@ -50,6 +64,11 @@ func (s *Service) Send(ctx context.Context, req SendRequest) (*Invite, error) {
 		return nil, &InvitesDisabledError{Reason: "invites require OIDC in selfhosted mode; set OPENWA_OIDC_ISSUER to enable"}
 	}
 	return s.send.Execute(ctx, req)
+}
+
+// Seats reports orgID's seat use: members plus pending unexpired invites against the org.members limit.
+func (s *Service) Seats(ctx context.Context, orgID uuid.UUID) (Seats, error) {
+	return s.send.Seats(ctx, orgID)
 }
 
 // HasPendingForEmail reports whether email has any pending (non-consumed) invite.
@@ -112,12 +131,14 @@ func (s *Service) Revoke(ctx context.Context, id uuid.UUID) error {
 	if inv.OrgID != tc.OrgID {
 		return &NotFoundError{ID: id.String()}
 	}
-	if err := s.store.Delete(ctx, id); err != nil {
-		span.RecordError(err)
-		if IsNotFoundError(err) {
-			return err
+	return s.audit.Do(ctx, func(ctx context.Context) (audit.Event, error) {
+		if err := s.store.Delete(ctx, id); err != nil {
+			span.RecordError(err)
+			if IsNotFoundError(err) {
+				return audit.Event{}, err
+			}
+			return audit.Event{}, s.unexpected(ctx, "invite.Revoke: delete", fmt.Errorf("invite.Revoke: delete: %w", err), "invite_id", id)
 		}
-		return s.unexpected(ctx, "invite.Revoke: delete", fmt.Errorf("invite.Revoke: delete: %w", err), "invite_id", id)
-	}
-	return nil
+		return audit.Event{Action: "invite.revoked", TargetKind: "invite", TargetID: id.String(), Detail: map[string]string{"email": inv.Email, "role": string(inv.Role)}}, nil
+	})
 }

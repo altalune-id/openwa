@@ -26,10 +26,12 @@ func (h *ProjectHandler) GetNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o := sc.org
-	Render(w, r, templates.ProjectNewLayout(
-		h.LayoutForOrg(r, pageTitle(r, "nav.create_project"), o.Slug, "overview"),
-		templates.ProjectNewView{OrgSlug: o.Slug, Slug: slugs.Generate()},
-	))
+	l := h.LayoutForOrg(r, pageTitle(r, "nav.create_project"), o.Slug, "overview")
+	v := templates.ProjectNewView{OrgSlug: o.Slug, Slug: slugs.Generate()}
+	if l.ActiveOrg != nil {
+		v.Error = l.ActiveOrg.ProjectCreateBlocked
+	}
+	Render(w, r, templates.ProjectNewLayout(l, v))
 }
 
 // PostCreate handles POST /orgs/{org}/projects.
@@ -51,6 +53,9 @@ func (h *ProjectHandler) PostCreate(w http.ResponseWriter, r *http.Request) {
 		msg := err.Error()
 		if project.IsAlreadyExistsError(err) {
 			msg = "Slug is already taken."
+		}
+		if limitMsg, ok := limitMessage(r.Context(), err); ok {
+			msg = limitMsg
 		}
 		if slug == "" {
 			slug = slugs.Generate()

@@ -80,8 +80,8 @@ func newHarnessOpts(t *testing.T, p session.Principal, verr error) *harness {
 	tags := fakes.NewTag()
 	keys := fakes.NewAPIKey()
 
-	orgSvc := org.NewService(orgs, capabilities.Capabilities{OrgCreation: true}, log, reporter.Unexpected)
-	projectSvc := project.NewService(projs, log, reporter.Unexpected)
+	orgSvc := org.NewService(orgs, capabilities.Capabilities{OrgCreation: true}, log, reporter.Unexpected, fakes.UnitOfWork)
+	projectSvc := project.NewService(projs, log, reporter.Unexpected, fakes.UnitOfWork)
 	todoSvc := todo.NewService(tds, log, reporter.Unexpected, &fakes.Queue{})
 	postSvc := blog.NewService(posts, log, reporter.Unexpected, fakes.UnitOfWork, &fakes.Webhooks{})
 	catSvc := category.NewService(cats, log, reporter.Unexpected)

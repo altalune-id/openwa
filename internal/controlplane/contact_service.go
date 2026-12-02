@@ -10,6 +10,7 @@ import (
 	contactv1 "altalune.id/openwa/gen/go/contact/v1"
 	"altalune.id/openwa/internal/contact"
 	"altalune.id/openwa/internal/device"
+	"altalune.id/openwa/internal/org"
 	"altalune.id/openwa/internal/project"
 )
 
@@ -20,8 +21,8 @@ type ContactService struct {
 }
 
 // NewContactService binds the handler to its collaborators.
-func NewContactService(contacts *contact.Service, devices *device.Service, projects *project.Service) *ContactService {
-	return &ContactService{contacts: contacts, scope: newMessagingScope(projects, devices)}
+func NewContactService(contacts *contact.Service, devices *device.Service, projects *project.Service, orgs *org.Service) *ContactService {
+	return &ContactService{contacts: contacts, scope: newMessagingScope(orgs, projects, devices)}
 }
 
 func contactToProto(c *contact.Contact, devicePub string) *contactv1.Contact {

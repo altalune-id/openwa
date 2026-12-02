@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	pdb "altalune.id/openwa/internal/platform/db"
 	pgent "altalune.id/openwa/internal/platform/db/entity/postgres"
 	"altalune.id/openwa/internal/platform/tenant"
 )
@@ -307,4 +308,33 @@ func (s *postgresStore) refusal(ctx context.Context, tx *sql.Tx, tc tenant.Conte
 		return &VersionMismatchError{Want: ifVersion, Got: row.Version}
 	}
 	return &NotFoundError{ID: id.String()}
+}
+
+// LockQueue implements Store. SECURITY: the device row lock serializes concurrent sends to one device, so the count never admits past the cap.
+func (s *postgresStore) LockQueue(ctx context.Context, deviceID uuid.UUID) (int, error) {
+	tx, ok := pdb.CurrentTx(ctx)
+	if !ok {
+		return 0, errors.New("message.postgres.LockQueue: needs the caller's unit of work")
+	}
+	tc, err := tenant.From(ctx)
+	if err != nil {
+		return 0, err
+	}
+	lock, lockArgs := postgres.SELECT(s.dev.ID).FROM(s.dev).
+		WHERE(s.dev.ID.EQ(postgres.UUID(deviceID)).AND(s.dev.OrgID.EQ(postgres.UUID(tc.OrgID)))).
+		FOR(postgres.UPDATE()).Sql()
+	var locked uuid.UUID
+	if err := tx.QueryRowContext(ctx, lock, lockArgs...).Scan(&locked); err != nil {
+		return 0, fmt.Errorf("message.postgres.LockQueue: lock device: %w", err)
+	}
+	count, countArgs := postgres.SELECT(postgres.COUNT(postgres.STAR)).FROM(s.t).
+		WHERE(s.t.OrgID.EQ(postgres.UUID(tc.OrgID)).
+			AND(s.t.DeviceID.EQ(postgres.UUID(deviceID))).
+			AND(s.t.Direction.EQ(postgres.String(string(DirectionOut)))).
+			AND(s.t.Status.EQ(postgres.String(string(StatusQueued))))).Sql()
+	var n int
+	if err := tx.QueryRowContext(ctx, count, countArgs...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("message.postgres.LockQueue: count: %w", err)
+	}
+	return n, nil
 }

@@ -3,6 +3,8 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"connectrpc.com/connect"
 	"google.golang.org/grpc/codes"
@@ -228,5 +230,46 @@ func (e *SessionFileError) Unwrap() error { return e.Err }
 // IsSessionFileError reports whether err is a *SessionFileError.
 func IsSessionFileError(err error) bool {
 	_, ok := errors.AsType[*SessionFileError](err)
+	return ok
+}
+
+// UnknownSubjectError refuses an --org, --user or --project that names no row.
+type UnknownSubjectError struct{ Kind, Value string }
+
+func (e *UnknownSubjectError) Error() string {
+	return "admin limits: no " + strings.TrimSuffix(e.Kind, "s") + " " + strconv.Quote(e.Value)
+}
+
+// IsUnknownSubjectError reports whether err's tree contains an *UnknownSubjectError.
+func IsUnknownSubjectError(err error) bool {
+	_, ok := errors.AsType[*UnknownSubjectError](err)
+	return ok
+}
+
+// InvalidLimitValueError refuses a limit value that is neither a non-negative integer nor "unlimited".
+type InvalidLimitValueError struct{ Value string }
+
+func (e *InvalidLimitValueError) Error() string {
+	return "admin limits: value " + strconv.Quote(e.Value) + ` must be a non-negative integer or "unlimited"`
+}
+
+// IsInvalidLimitValueError reports whether err's tree contains an *InvalidLimitValueError.
+func IsInvalidLimitValueError(err error) bool {
+	_, ok := errors.AsType[*InvalidLimitValueError](err)
+	return ok
+}
+
+// NoSystemOrgError refuses an operator write before the system org exists to hold its audit row.
+type NoSystemOrgError struct{ Cause error }
+
+func (e *NoSystemOrgError) Error() string {
+	return "admin: no system org yet; run `openwa init` first: " + e.Cause.Error()
+}
+
+func (e *NoSystemOrgError) Unwrap() error { return e.Cause }
+
+// IsNoSystemOrgError reports whether err's tree contains a *NoSystemOrgError.
+func IsNoSystemOrgError(err error) bool {
+	_, ok := errors.AsType[*NoSystemOrgError](err)
 	return ok
 }

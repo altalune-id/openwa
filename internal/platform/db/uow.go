@@ -31,7 +31,7 @@ func RunInTx(ctx context.Context, pool Pool, fn func(ctx context.Context) error)
 	if pool.W == nil {
 		return errors.New("db: RunInTx: pool.W is nil")
 	}
-	tx, err := pool.W.BeginTx(ctx, nil)
+	tx, err := pool.W.BeginTx(ctx, &sql.TxOptions{ReadOnly: ReadOnly(ctx)})
 	if err != nil {
 		return fmt.Errorf("db: begin tx: %w", err)
 	}
@@ -96,4 +96,17 @@ func contextWithUnitOfWork(ctx context.Context, uow *unitOfWork) context.Context
 func unitOfWorkFromContext(ctx context.Context) (*unitOfWork, bool) {
 	uow, ok := ctx.Value(txCtxKey{}).(*unitOfWork)
 	return uow, ok
+}
+
+type readOnlyKey struct{}
+
+// WithReadOnly marks ctx so every transaction begun under it is READ ONLY; nothing derived from ctx can clear the mark.
+func WithReadOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, readOnlyKey{}, true)
+}
+
+// ReadOnly reports whether ctx was marked by WithReadOnly.
+func ReadOnly(ctx context.Context) bool {
+	ro, _ := ctx.Value(readOnlyKey{}).(bool)
+	return ro
 }

@@ -104,3 +104,26 @@ func TestChainSeparatesAnOutageFromARefusal(t *testing.T) {
 		})
 	}
 }
+
+// SECURITY: a valid credential whose holder may not act says why; a bad credential stays the one opaque refusal.
+func TestChainPassesARefusedHolderThroughUnmasked(t *testing.T) {
+	why := errors.New("suspended")
+	held := failingAuth{err: &authn.RefusedError{Cause: why}}
+	bad := failingAuth{err: errors.New("bad signature")}
+
+	_, err := authn.Chain{bad, held}.Authenticate(t.Context(), "aaa.bbb.ccc")
+	if !authn.IsRefusedError(err) || !errors.Is(err, why) {
+		t.Fatalf("err = %v, want the RefusedError wrapping its cause", err)
+	}
+	if authn.IsUnauthorizedError(err) {
+		t.Fatalf("a refused holder must not read as a bad credential: %v", err)
+	}
+	_, err = authn.Chain{bad, bad}.Authenticate(t.Context(), "aaa.bbb.ccc")
+	if authn.IsRefusedError(err) || !authn.IsUnauthorizedError(err) {
+		t.Fatalf("bad credentials stay opaque, got %v", err)
+	}
+	_, err = authn.Chain{held, stubAuth{p: tokenPrincipal()}}.Authenticate(t.Context(), "aaa.bbb.ccc")
+	if err != nil {
+		t.Fatalf("a later link that accepts wins: %v", err)
+	}
+}

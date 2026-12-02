@@ -9,6 +9,7 @@ var TenantTableSuffixes = []string{
 	"alert_settings",
 	"api_key_projects",
 	"api_keys",
+	"audit_events",
 	"blog_categories",
 	"blog_post_tags",
 	"blog_posts",
@@ -26,6 +27,7 @@ var TenantTableSuffixes = []string{
 	"todos",
 	"webhook_deliveries",
 	"webhook_endpoints",
+	"webhook_first_deliveries",
 	"whatsapp_sessions",
 }
 

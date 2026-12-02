@@ -2,6 +2,7 @@ package webhook
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -26,4 +27,6 @@ type Store interface {
 	Delivered(ctx context.Context, t events.Type) (bool, error)
 	// ListAttempts returns the attempts of one delivery to one endpoint, newest first.
 	ListAttempts(ctx context.Context, endpointID, deliveryID uuid.UUID) ([]Attempt, error)
+	// PruneAttempts deletes the caller's org's attempts made before before, keeping any whose delivery is still pending, and returns how many it deleted.
+	PruneAttempts(ctx context.Context, before time.Time) (int64, error)
 }

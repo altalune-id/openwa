@@ -26,6 +26,7 @@ type DevicesView struct {
 	Attention   int
 	Cards       []DeviceCard
 	CanManage   bool
+	CreateBlocked string
 }
 
 // DeviceFormView is the new-device form.
@@ -67,7 +68,9 @@ templ DevicesPage(d web.LayoutData, v DevicesView) {
 }
 
 templ devicesActions(d web.LayoutData, v DevicesView) {
-	if v.CanManage {
+	if v.CanManage && v.CreateBlocked != "" {
+		@limitBlockedButton("device-create-blocked", d.Tr("devices.new"), v.CreateBlocked)
+	} else if v.CanManage {
 		@AppButton(ButtonProps{Kind: ButtonPrimary, Label: d.Tr("devices.new"), Icon: "plus", Href: d.ProjectPath(v.ProjectSlug, "/devices/new")})
 	} else {
 		<span class="text-xs text-base-content/70">{ d.Tr("common.managers_only") }</span>
@@ -75,7 +78,7 @@ templ devicesActions(d web.LayoutData, v DevicesView) {
 }
 
 func devicesEmptyCTA(d web.LayoutData, v DevicesView) *ButtonProps {
-	if !v.CanManage {
+	if !v.CanManage || v.CreateBlocked != "" {
 		return nil
 	}
 	return &ButtonProps{Kind: ButtonPrimary, Label: d.Tr("devices.new"), Href: d.ProjectPath(v.ProjectSlug, "/devices/new")}

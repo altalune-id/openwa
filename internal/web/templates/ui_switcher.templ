@@ -67,14 +67,14 @@ templ switcherList(d web.LayoutData) {
 		for _, p := range d.OtherProjects {
 			@switcherProject(d.ProjectPath(p.Slug, "/overview"), "folder", p.Name, false)
 		}
-		if canCreateProject(d) {
+		if canLinkNewProject(d) {
 			<li>
 				<a href={ templ.SafeURL(d.OrgPath("/projects/new")) }>
 					@icons.Icon("plus", "size-4")
 					{ d.Tr("nav.new_project") }
 				</a>
 			</li>
-		} else if d.ActiveOrg != nil {
+		} else if d.ActiveOrg != nil && !canCreateProject(d) {
 			<li class="menu-title text-xs font-normal">{ d.Tr("projects.create_managers_only") }</li>
 		}
 		if len(d.OtherOrgs) > 0 {
@@ -92,6 +92,14 @@ templ switcherList(d web.LayoutData) {
 				</li>
 			}
 		}
+		if d.Staff {
+			<li>
+				<a href={ templ.SafeURL(d.Href("/admin")) } data-platform-link>
+					@icons.Icon("lock", "size-4")
+					{ d.Tr("nav.platform") }
+				</a>
+			</li>
+		}
 		if d.ActiveOrg != nil {
 			<li class="mx-3 my-1.5" role="separator"></li>
 			<li>
@@ -101,7 +109,7 @@ templ switcherList(d web.LayoutData) {
 				</a>
 			</li>
 		}
-		if d.Caps.OrgCreation {
+		if orgCreateShown(d) && d.OrgCreateBlocked == "" {
 			<li>
 				<a href={ templ.SafeURL(d.Href("/orgs/new")) }>
 					@icons.Icon("plus", "size-4")

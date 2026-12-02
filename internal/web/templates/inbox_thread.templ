@@ -144,18 +144,20 @@ templ threadHeader(d web.LayoutData, v ThreadView) {
 				}
 			</div>
 		</div>
-		<form
-			method="post"
-			action={ templ.SafeURL(threadPath(d, v, "/read")) }
-			hx-post={ threadPath(d, v, "/read") }
-			hx-swap="none"
-			hx-disable="find button"
-			hx-status:4xx="target:#hx-error swap:innerHTML"
-			hx-status:5xx="target:#hx-error swap:innerHTML"
-			hx-nonce={ d.Nonce }
-		>
-			@AppButton(ButtonProps{Kind: ButtonSecondary, Type: "submit", Label: d.Tr("inbox.mark_read"), Icon: "check"})
-		</form>
+		if d.Support == nil {
+			<form
+				method="post"
+				action={ templ.SafeURL(threadPath(d, v, "/read")) }
+				hx-post={ threadPath(d, v, "/read") }
+				hx-swap="none"
+				hx-disable="find button"
+				hx-status:4xx="target:#hx-error swap:innerHTML"
+				hx-status:5xx="target:#hx-error swap:innerHTML"
+				hx-nonce={ d.Nonce }
+			>
+				@AppButton(ButtonProps{Kind: ButtonSecondary, Type: "submit", Label: d.Tr("inbox.mark_read"), Icon: "check"})
+			</form>
+		}
 		if v.Group != nil {
 			<div class="w-full">
 				@Disclosure(d.Tr("inbox.group_details")) {

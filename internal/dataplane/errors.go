@@ -5,14 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"altalune.id/openwa/internal/apperror"
 	"altalune.id/openwa/internal/blog"
 	"altalune.id/openwa/internal/chat"
 	"altalune.id/openwa/internal/contact"
 	"altalune.id/openwa/internal/device"
+	"altalune.id/openwa/internal/limits"
 	"altalune.id/openwa/internal/message"
 	"altalune.id/openwa/internal/platform/keyset"
+	"altalune.id/openwa/internal/platform/ratelimit"
 	"altalune.id/openwa/internal/whatsapp"
 )
 
@@ -135,6 +138,9 @@ type errorBody struct {
 func writeError(w http.ResponseWriter, err error) {
 	f := statusFor(err)
 	w.Header().Del("ETag")
+	if le, ok := ratelimit.AsLimitedError(err); ok {
+		w.Header().Set("Retry-After", strconv.Itoa(le.RetryAfterSeconds()))
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(f.status)
 	_ = json.NewEncoder(w).Encode(errorBody{Code: f.code, Message: cmp.Or(f.message, f.code)})
@@ -167,6 +173,12 @@ func statusFor(err error) failure {
 		return failure{status: http.StatusPreconditionFailed, code: "precondition_failed"}
 	case device.IsRulesShapeConflictError(err):
 		return coded(http.StatusConflict, err)
+	case ratelimit.IsLimitedError(err), message.IsQueueFullError(err):
+		ae, _ := apperror.AsAppError(err)
+		return failure{status: http.StatusTooManyRequests, code: "rate_limited", message: ae.Message()}
+	case limits.IsReachedError(err):
+		re, _ := errors.AsType[*limits.ReachedError](err)
+		return failure{status: http.StatusConflict, code: "limit_reached", message: re.ToAppError().Message()}
 	case device.IsInvalidRulesError(err):
 		ir, _ := errors.AsType[*device.InvalidRulesError](err)
 		return failure{status: http.StatusBadRequest, code: "bad_request", message: ir.Field + ": " + ir.Reason}

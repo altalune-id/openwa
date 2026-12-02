@@ -6,6 +6,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	stdhtml "html"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,34 @@ type Document struct {
 	HTML      string
 	UpdatedAt time.Time
 	Headings  []string
+	bare      string
+}
+
+const (
+	contactToken = "%CONTACT%"
+	brandToken   = "%BRAND%"
+)
+
+// WithContact returns a copy of d with each contact mention naming email as a mailto link; a blank email drops every line that names a contact.
+func (d *Document) WithContact(email string) *Document {
+	out := *d
+	e := strings.TrimSpace(email)
+	if e == "" {
+		out.HTML = d.bare
+		return &out
+	}
+	esc := stdhtml.EscapeString(e)
+	out.HTML = strings.ReplaceAll(d.HTML, contactToken, `<a class="link" href="mailto:`+esc+`">`+esc+`</a>`)
+	return &out
+}
+
+// WithBrand returns a copy of d naming the product name throughout.
+func (d *Document) WithBrand(name string) *Document {
+	out := *d
+	esc := stdhtml.EscapeString(name)
+	out.HTML = strings.ReplaceAll(d.HTML, brandToken, esc)
+	out.bare = strings.ReplaceAll(d.bare, brandToken, esc)
+	return &out
 }
 
 // TermsSlug identifies the Terms of Service document.
@@ -84,12 +113,17 @@ func loadAll() (map[string]*Document, error) {
 		if err := md.Convert(body, &buf); err != nil {
 			return nil, fmt.Errorf("legal: render %s: %w", path, err)
 		}
+		var bare bytes.Buffer
+		if err := md.Convert(withoutContact(body), &bare); err != nil {
+			return nil, fmt.Errorf("legal: render %s: %w", path, err)
+		}
 		out[slug] = &Document{
 			Slug:      slug,
 			Title:     meta.Title,
 			HTML:      buf.String(),
 			UpdatedAt: meta.Updated,
 			Headings:  headings(body),
+			bare:      bare.String(),
 		}
 	}
 	return out, nil
@@ -146,4 +180,42 @@ func headings(body []byte) []string {
 		}
 	}
 	return out
+}
+
+func withoutContact(body []byte) []byte {
+	var kept [][]byte
+	for _, l := range bytes.Split(body, []byte("\n")) {
+		if !bytes.Contains(l, []byte(contactToken)) {
+			kept = append(kept, l)
+		}
+	}
+	out := kept[:0]
+	for i, l := range kept {
+		if level := headingLevel(l); level > 0 && emptySection(level, kept[i+1:]) {
+			continue
+		}
+		out = append(out, l)
+	}
+	return bytes.Join(out, []byte("\n"))
+}
+
+func headingLevel(l []byte) int {
+	n := 0
+	for n < len(l) && l[n] == '#' {
+		n++
+	}
+	return n
+}
+
+// NOTE: a deeper heading counts as content, so a section whose only child is a sub-heading keeps its own heading.
+func emptySection(level int, rest [][]byte) bool {
+	for _, l := range rest {
+		if next := headingLevel(l); next > 0 {
+			return next <= level
+		}
+		if len(bytes.TrimSpace(l)) > 0 {
+			return false
+		}
+	}
+	return true
 }

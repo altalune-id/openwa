@@ -52,6 +52,17 @@ func (f *fakeOrgs) SystemOrg(_ context.Context) (*user.OrgRef, error) {
 	return &cp, nil
 }
 
+func (f *fakeOrgs) ByID(_ context.Context, id uuid.UUID) (*user.OrgRef, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	o, ok := f.byID[id]
+	if !ok {
+		return nil, &user.SingletonOrgMissingError{}
+	}
+	cp := *o
+	return &cp, nil
+}
+
 func (f *fakeOrgs) Save(_ context.Context, o *user.OrgRef) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

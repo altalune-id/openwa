@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -18,8 +19,10 @@ type User struct {
 	byMap map[string]uuid.UUID
 	byIDP map[string]uuid.UUID
 	// SaveErr, if non-nil, is returned from Save (once, unless StickyError is true).
-	SaveErr     error
-	ByIDErr     error
+	SaveErr error
+	ByIDErr error
+	// ByIDCalls counts ByID lookups.
+	ByIDCalls   int
 	ByEmailErr  error
 	ByIDPErr    error
 	StickyError bool
@@ -63,11 +66,12 @@ func (f *User) Save(_ context.Context, u *user.User) error {
 			return &user.AlreadyExistsError{Field: "idp_subject", Value: u.IDPSubject}
 		}
 	}
+	cp := *u
 	if prev, ok := f.byID[u.ID]; ok {
 		delete(f.byMap, strings.ToLower(strings.TrimSpace(prev.Email)))
 		delete(f.byIDP, idpKey(prev.IDPIssuer, prev.IDPSubject))
+		cp.SuspendedAt, cp.LastSignInAt = prev.SuspendedAt, prev.LastSignInAt
 	}
-	cp := *u
 	f.byID[u.ID] = &cp
 	f.byMap[email] = u.ID
 	if idp != "" {
@@ -106,6 +110,7 @@ func idpKey(issuer, subject string) string {
 func (f *User) ByID(_ context.Context, id uuid.UUID) (*user.User, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.ByIDCalls++
 	if f.ByIDErr != nil {
 		err := f.ByIDErr
 		if !f.StickyError {
@@ -220,4 +225,39 @@ func (f *User) UpdateLocale(_ context.Context, id uuid.UUID, locale string) erro
 	}
 	u.Locale = locale
 	return nil
+}
+
+func (f *User) StampSignIn(_ context.Context, id uuid.UUID, at time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u, ok := f.byID[id]
+	if !ok {
+		return &user.NotFoundError{ID: id.String()}
+	}
+	t := at.UTC()
+	u.LastSignInAt = &t
+	return nil
+}
+
+func (f *User) SetSuspended(_ context.Context, id uuid.UUID, at *time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u, ok := f.byID[id]
+	if !ok {
+		return &user.NotFoundError{ID: id.String()}
+	}
+	u.SuspendedAt = at
+	return nil
+}
+
+func (f *User) AdminListOrgs(context.Context) ([]user.AdminOrg, error) { return nil, nil }
+
+func (f *User) AdminListUsers(context.Context) ([]user.AdminUser, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]user.AdminUser, 0, len(f.byID))
+	for _, u := range f.byID {
+		out = append(out, user.AdminUser{ID: u.ID, Email: u.Email, Name: u.Name, CreatedAt: u.CreatedAt, LastSignInAt: u.LastSignInAt, SuspendedAt: u.SuspendedAt})
+	}
+	return out, nil
 }

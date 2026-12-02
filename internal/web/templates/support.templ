@@ -1,0 +1,54 @@
+package templates
+
+import (
+	"strconv"
+	"time"
+
+	"altalune.id/openwa/internal/web"
+)
+
+const assumeDialogID = "assume"
+
+// SupportBanner shows an open support visit with its time left, Renew and Exit.
+templ SupportBanner(d web.LayoutData) {
+	if s := d.Support; s != nil {
+		<div role="alert" class="alert alert-warning alert-soft mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm" data-support-banner>
+			<p class="min-w-0 flex-[1_1_16rem] text-pretty">
+				<span class="font-semibold">{ d.Tr("support.banner", "Org", s.OrgName) }</span>
+				· { d.Tr("support.read_only") }
+				· { d.Tr("support.reason", "Reason", s.Reason) }
+				· { d.Tr("support.time_left", "Minutes", supportMinutesLeft(s.Until)) }
+			</p>
+			<div class="flex shrink-0 items-center gap-2">
+				<form method="post" action={ templ.SafeURL(d.Href("/admin/support/renew")) }>
+					<input type="hidden" name="return_to" value={ d.CurrentPath }/>
+					<button type="submit" class={ ButtonClass(ButtonGhost), "whitespace-nowrap" }>{ d.Tr("support.renew") }</button>
+				</form>
+				<form method="post" action={ templ.SafeURL(d.Href("/admin/support/exit")) }>
+					<button type="submit" class={ ButtonClass(ButtonSecondary), "whitespace-nowrap" }>{ d.Tr("support.exit") }</button>
+				</form>
+			</div>
+		</div>
+	}
+}
+
+func supportMinutesLeft(until time.Time) string {
+	return strconv.Itoa(max(0, int(time.Until(until).Round(time.Minute).Minutes())))
+}
+
+// AssumeDialog asks staff for the reason a counts-only, read-only support visit needs.
+templ AssumeDialog(d web.LayoutData, slug, name string) {
+	@AppModal(d, assumeDialogID, d.Tr("assume.title", "Org", name)) {
+		<form method="post" action={ templ.SafeURL(d.Href("/admin/orgs/" + slug + "/assume")) } class="flex flex-col gap-4">
+			<p class="text-sm text-pretty" data-assume-scope>{ d.Tr("assume.body", "Org", name) }</p>
+			{{ reasonField := FieldProps{ID: "assume-reason", Label: d.Tr("assume.reason"), Required: true} }}
+			@FormField(d, reasonField) {
+				<textarea { InputAttrs(reasonField)... } name="reason" required maxlength="500" rows="3" class="textarea w-full"></textarea>
+			}
+			<div class="modal-action mt-0">
+				<button type="button" data-dialog-close class={ ButtonClass(ButtonSecondary) }>{ d.Tr("common.cancel") }</button>
+				<button type="submit" class={ ButtonClass(ButtonPrimary) }>{ d.Tr("assume.submit") }</button>
+			</div>
+		</form>
+	}
+}

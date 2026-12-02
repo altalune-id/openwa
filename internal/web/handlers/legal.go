@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"net/http"
 
 	"altalune.id/openwa/internal/legal"
@@ -28,10 +29,8 @@ func (h *LegalHandler) get(slug, fallbackKey string) http.HandlerFunc {
 			h.ErrorPageKey(w, r, http.StatusInternalServerError, "error.load_failed", err)
 			return
 		}
-		title := doc.Title
-		if title == "" {
-			title = pageTitle(r, fallbackKey)
-		}
+		doc = doc.WithBrand(cmp.Or(h.Cfg.Brand.Name, "OpenWA")).WithContact(h.Cfg.Compliance.ContactEmail)
+		title := pageTitle(r, fallbackKey)
 		Render(w, r, templates.LegalLayout(h.Base(r, title), templates.LegalView{Doc: doc}))
 	}
 }

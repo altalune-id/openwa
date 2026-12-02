@@ -363,3 +363,39 @@ func TestAccept_InvalidEmail(t *testing.T) {
 		t.Errorf("want IsInvalidEmailError, got %v", err)
 	}
 }
+
+func TestAccept_ExistingMemberKeepsRole(t *testing.T) {
+	t.Parallel()
+	store := fakes.NewInvite()
+	users := newFakeUsers()
+	orgs := newFakeOrgs()
+	orgID, memberID := uuid.New(), uuid.New()
+	if err := users.Save(context.Background(), &invite.UserRef{ID: memberID, Email: "member@example.com", Name: "Member", Source: "oidc"}); err != nil {
+		t.Fatal(err)
+	}
+	orgs.mems[[2]uuid.UUID{orgID, memberID}] = &invite.MembershipRef{OrgID: orgID, UserID: memberID, Role: invite.RoleMember}
+	orgs.byID[orgID] = &invite.OrgRef{ID: orgID, Slug: "acme", Name: "Acme"}
+	raw := "raw-" + uuid.NewString()
+	inv, err := invite.New(invite.NewParams{OrgID: orgID, Email: "member@example.com", Role: invite.RoleOwner, TTL: time.Hour, Token: raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(context.Background(), inv); err != nil {
+		t.Fatal(err)
+	}
+
+	wf := newAcceptWorkflow(t, store, users, orgs, nil)
+	if _, err := wf.Execute(context.Background(), invite.AcceptRequest{Token: raw, Email: "member@example.com"}); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	m, err := orgs.MembershipOf(context.Background(), orgID, memberID)
+	if err != nil {
+		t.Fatalf("MembershipOf: %v", err)
+	}
+	if m.Role != invite.RoleMember {
+		t.Errorf("role=%q want member: an owner invite must not promote an existing member", m.Role)
+	}
+	if orgs.saveMembershipCalls != 0 {
+		t.Errorf("SaveMembership calls=%d want 0", orgs.saveMembershipCalls)
+	}
+}

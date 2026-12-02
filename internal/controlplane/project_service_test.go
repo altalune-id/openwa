@@ -164,7 +164,7 @@ func TestBlog_ListPosts_ResolvesTheProject(t *testing.T) {
 
 		_, err := f.listPosts(t, f.foreign.ID.String())
 		require.Error(t, err, "a project UUID from another org was readable by naming it")
-		require.Equal(t, connect.CodePermissionDenied, connectCode(err))
+		require.Equal(t, connect.CodeNotFound, connectCode(err))
 		require.NotContains(t, err.Error(), "foreign-post",
 			"the refusal leaked the foreign project's contents")
 	})

@@ -339,3 +339,22 @@ func TestAuthenticator_IsAdminComesFromTheLocalRecordNotTheToken(t *testing.T) {
 	assert.False(t, got.IsAdmin, "a token claiming admin must not make the principal an admin")
 	assert.Equal(t, f.orgA, got.ActiveOrgID, "the honored membership must still resolve")
 }
+
+// SECURITY: a valid token whose person is suspended is refused with the reason, never admitted.
+func TestAuthenticator_SuspendedPersonIsRefused(t *testing.T) {
+	t.Parallel()
+	store := fakes.NewUser()
+	u, err := user.New("person@example.com", "Person", user.SourceOIDC)
+	require.NoError(t, err)
+	u.IDPIssuer, u.IDPSubject = "https://idp.example", "sub-1"
+	require.NoError(t, store.Save(context.Background(), u))
+	now := time.Now().UTC()
+	require.NoError(t, store.SetSuspended(context.Background(), u.ID, &now))
+
+	next := stubAuthenticator{p: session.Principal{Source: session.SourceToken, IDPIssuer: u.IDPIssuer, IDPSubject: u.IDPSubject}}
+	_, err = user.NewAuthenticator(next, store, user.WithSuspendedContact("help@example.com")).Authenticate(context.Background(), "tok")
+	require.True(t, authn.IsRefusedError(err), "got %v", err)
+	se, ok := errors.AsType[*user.SuspendedError](err)
+	require.True(t, ok)
+	assert.Equal(t, "help@example.com", se.Contact)
+}

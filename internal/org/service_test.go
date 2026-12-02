@@ -27,7 +27,7 @@ func newTestService(t *testing.T, orgCreation bool) (*org.Service, *fakes.Org) {
 	unexpected := func(_ context.Context, msg string, cause error, _ ...any) *apperror.AppError {
 		return apperror.New("openwa.unexpected", msg, codes.Internal, &apperrorv1.ErrorDetail{Code: "openwa.unexpected"}).WithCause(cause)
 	}
-	svc := org.NewService(store, capabilities.Capabilities{OrgCreation: orgCreation}, log, unexpected)
+	svc := org.NewService(store, capabilities.Capabilities{OrgCreation: orgCreation}, log, unexpected, fakes.UnitOfWork)
 	return svc, store
 }
 
@@ -247,6 +247,10 @@ func (e *erroringStore) SystemOrg(ctx context.Context) (*org.Org, error) {
 	}
 	return e.inner.SystemOrg(ctx)
 }
+func (e *erroringStore) CreatorStanding(ctx context.Context, orgID, userID uuid.UUID) (org.Standing, error) {
+	return e.inner.CreatorStanding(ctx, orgID, userID)
+}
+
 func (e *erroringStore) ByID(ctx context.Context, id uuid.UUID) (*org.Org, error) {
 	if e.byIDErr != nil {
 		return nil, e.byIDErr
@@ -258,6 +262,12 @@ func (e *erroringStore) List(ctx context.Context, u uuid.UUID) ([]*org.Org, erro
 		return nil, e.listErr
 	}
 	return e.inner.List(ctx, u)
+}
+func (e *erroringStore) CountCreatedBy(ctx context.Context, u uuid.UUID) (int64, error) {
+	return e.inner.CountCreatedBy(ctx, u)
+}
+func (e *erroringStore) IsStaff(ctx context.Context, u uuid.UUID) (bool, error) {
+	return e.inner.IsStaff(ctx, u)
 }
 func (e *erroringStore) SaveMembership(ctx context.Context, m *org.Membership) error {
 	if e.saveMembErr != nil {
@@ -296,7 +306,7 @@ func newServiceWithStore(t *testing.T, store org.Store) *org.Service {
 	unexpected := func(_ context.Context, msg string, cause error, _ ...any) *apperror.AppError {
 		return apperror.New("openwa.unexpected", msg, codes.Internal, &apperrorv1.ErrorDetail{Code: "openwa.unexpected"}).WithCause(cause)
 	}
-	return org.NewService(store, capabilities.Capabilities{OrgCreation: true}, log, unexpected)
+	return org.NewService(store, capabilities.Capabilities{OrgCreation: true}, log, unexpected, fakes.UnitOfWork)
 }
 
 func TestService_UnexpectedPaths(t *testing.T) {

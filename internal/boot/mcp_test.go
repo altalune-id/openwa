@@ -71,8 +71,9 @@ func (i *tokenIssuer) mint(t *testing.T, audience string, scopes []string) strin
 }
 
 type mcpOpts struct {
-	enabled bool
-	appsUI  bool
+	enabled     bool
+	appsUI      bool
+	noRateLimit bool
 }
 
 type mcpFixture struct {
@@ -103,6 +104,7 @@ func newMCPFixture(t *testing.T, opts mcpOpts) *mcpFixture {
 	introspection := tokens.IntrospectionConfig{ClientID: introspectorID, ClientSecret: introspectorSecret}
 	cfg.Tokens = tokens.Config{Issuer: issuer.url, Audience: controlAudience, Introspection: introspection}
 	cfg.MCP = config.MCPConfig{Enabled: opts.enabled, AppsUI: opts.appsUI, Audience: mcpAudience, Introspection: introspection}
+	cfg.RateLimit.Enabled = !opts.noRateLimit
 
 	capture := &captureLog{}
 	srv, err := boot.BootServer(context.Background(), cfg, boot.WithLogger(slog.New(capture)), boot.WithOIDCHTTPClient(issuer.idp.Client()),

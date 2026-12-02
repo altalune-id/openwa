@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"altalune.id/openwa/internal/apperror"
+	"altalune.id/openwa/internal/platform/audit"
 	"altalune.id/openwa/internal/platform/db"
 	"altalune.id/openwa/internal/platform/events"
 	"altalune.id/openwa/internal/platform/outbox"
@@ -84,6 +87,7 @@ type Service struct {
 	devices    Devices
 
 	allowInsecureURL bool
+	audit            audit.Recording
 }
 
 // ServiceOption tunes a Service at construction.
@@ -91,6 +95,26 @@ type ServiceOption func(*Service)
 
 // WithAllowInsecureURL lets endpoints use http:// URLs; self-hosted dev only.
 func WithAllowInsecureURL() ServiceOption { return func(s *Service) { s.allowInsecureURL = true } }
+
+// WithAudit records endpoint and secret changes in the unit of work that saves them. SECURITY: only the URL's host is logged, since a path or query can carry a secret.
+func WithAudit(r audit.Recording) ServiceOption { return func(s *Service) { s.audit = r } }
+
+func endpointEvent(action string, e *Endpoint) audit.Event {
+	types := make([]string, 0, len(e.EventTypes))
+	for _, t := range e.EventTypes {
+		types = append(types, string(t))
+	}
+	return audit.Event{Action: action, TargetKind: "webhook_endpoint", TargetID: e.ID.String(), ProjectID: e.ProjectID,
+		Detail: map[string]string{"url": urlHost(e.URL), "events": strings.Join(types, " ")}}
+}
+
+func urlHost(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Host
+}
 
 func (s *Service) validateOpts() []ValidateOption {
 	if s.allowInsecureURL {
@@ -202,7 +226,10 @@ func (s *Service) Create(ctx context.Context, rawURL, description string, types 
 	if e.Secrets.Primary, err = sealSecret(s.sealer, e.ID, slotPrimary, secret); err != nil {
 		return nil, "", s.sealFailure(ctx, span, "webhook.Create: seal", err, e.ID)
 	}
-	if err := s.save(ctx, span, "webhook.Create", e); err != nil {
+	err = s.audit.Do(ctx, func(ctx context.Context) (audit.Event, error) {
+		return endpointEvent("webhook.created", e), s.save(ctx, span, "webhook.Create", e)
+	})
+	if err != nil {
 		return nil, "", err
 	}
 	span.SetAttributes(attribute.String("endpoint.id", e.ID.String()))
@@ -221,7 +248,10 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, rawURL, description 
 	if err := e.Update(rawURL, description, types, active, s.validateOpts()...); err != nil {
 		return nil, record(span, err)
 	}
-	if err := s.save(ctx, span, "webhook.Update", e); err != nil {
+	err = s.audit.Do(ctx, func(ctx context.Context) (audit.Event, error) {
+		return endpointEvent("webhook.updated", e), s.save(ctx, span, "webhook.Update", e)
+	})
+	if err != nil {
 		return nil, err
 	}
 	return e, nil
@@ -232,17 +262,20 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 	ctx, span := startWithID(ctx, "webhook.Delete", id)
 	defer span.End()
 
-	if _, err := s.load(ctx, span, "webhook.Delete", id); err != nil {
+	e, err := s.load(ctx, span, "webhook.Delete", id)
+	if err != nil {
 		return err
 	}
-	if err := s.store.Delete(ctx, id); err != nil {
-		span.RecordError(err)
-		if IsNotFoundError(err) {
-			return err
+	return s.audit.Do(ctx, func(ctx context.Context) (audit.Event, error) {
+		if err := s.store.Delete(ctx, id); err != nil {
+			span.RecordError(err)
+			if IsNotFoundError(err) {
+				return audit.Event{}, err
+			}
+			return audit.Event{}, s.unexpected(ctx, "webhook.Delete: delete", err, "endpoint_id", id)
 		}
-		return s.unexpected(ctx, "webhook.Delete: delete", err, "endpoint_id", id)
-	}
-	return nil
+		return endpointEvent("webhook.deleted", e), nil
+	})
 }
 
 // ByID returns the identified endpoint when it belongs to the caller's tenant scope.
@@ -250,7 +283,11 @@ func (s *Service) ByID(ctx context.Context, id uuid.UUID) (*Endpoint, error) {
 	ctx, span := startWithID(ctx, "webhook.ByID", id)
 	defer span.End()
 
-	return s.load(ctx, span, "webhook.ByID", id)
+	e, err := s.load(ctx, span, "webhook.ByID", id)
+	if err != nil {
+		return nil, err
+	}
+	return redacted(ctx, e)[0], nil
 }
 
 // List returns the endpoints of the caller's project, newest first.
@@ -268,11 +305,14 @@ func (s *Service) List(ctx context.Context) ([]*Endpoint, error) {
 		return nil, s.unexpected(ctx, "webhook.List: list", err,
 			"org_id", tc.OrgID, "project_id", tc.ProjectID)
 	}
-	return out, nil
+	return redacted(ctx, out...), nil
 }
 
 // Rotate issues a new primary secret, keeping the old one as the secondary when it can still be opened.
 func (s *Service) Rotate(ctx context.Context, id uuid.UUID) (string, error) {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return "", err
+	}
 	ctx, span := startWithID(ctx, "webhook.Rotate", id)
 	defer span.End()
 
@@ -296,7 +336,10 @@ func (s *Service) Rotate(ctx context.Context, id uuid.UUID) (string, error) {
 		}
 		next.SecondaryHint = secretHint(old)
 	}
-	if err := s.saveSecrets(ctx, span, "webhook.Rotate", e, next); err != nil {
+	err = s.audit.Do(ctx, func(ctx context.Context) (audit.Event, error) {
+		return endpointEvent("webhook.secret_rotated", e), s.saveSecrets(ctx, span, "webhook.Rotate", e, next)
+	})
+	if err != nil {
 		return "", err
 	}
 	return secret, nil
@@ -314,11 +357,16 @@ func (s *Service) RetireSecondary(ctx context.Context, id uuid.UUID) error {
 	if e.Secrets.Secondary == nil {
 		return nil
 	}
-	return s.saveSecrets(ctx, span, "webhook.RetireSecondary", e, SealedSecrets{Primary: e.Secrets.Primary, PrimaryHint: e.Secrets.PrimaryHint})
+	return s.audit.Do(ctx, func(ctx context.Context) (audit.Event, error) {
+		return endpointEvent("webhook.secret_retired", e), s.saveSecrets(ctx, span, "webhook.RetireSecondary", e, SealedSecrets{Primary: e.Secrets.Primary, PrimaryHint: e.Secrets.PrimaryHint})
+	})
 }
 
 // SendTest queues one webhook.ping to the identified endpoint, whatever it subscribes to.
 func (s *Service) SendTest(ctx context.Context, id uuid.UUID) error {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return err
+	}
 	ctx, span := startWithID(ctx, "webhook.SendTest", id)
 	defer span.End()
 
@@ -424,7 +472,13 @@ func (s *Service) toDelivery(ctx context.Context, endpointID uuid.UUID, e outbox
 	if err != nil {
 		s.log.WarnContext(ctx, "webhook: delivery envelope has no readable type",
 			"endpoint_id", endpointID, "delivery_id", e.ID, "err", err)
+		if tenant.SupportVisit(ctx) {
+			e.Payload = nil
+		}
 		return Delivery{Entry: e}
+	}
+	if tenant.SupportVisit(ctx) {
+		e.Payload = nil
 	}
 	return Delivery{Entry: e, EventType: typ}
 }
@@ -462,11 +516,19 @@ func (s *Service) Attempts(ctx context.Context, id, deliveryID uuid.UUID) ([]Att
 		return nil, s.unexpected(ctx, "webhook.Attempts: list", err,
 			"endpoint_id", id, "delivery_id", deliveryID)
 	}
+	if tenant.SupportVisit(ctx) {
+		for k := range out {
+			out[k].ResponseBody, out[k].ResponseHeaders, out[k].Error = "", nil, ""
+		}
+	}
 	return out, nil
 }
 
 // Retry requeues one failed delivery of the identified endpoint.
 func (s *Service) Retry(ctx context.Context, id, deliveryID uuid.UUID) error {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return err
+	}
 	ctx, span := startWithID(ctx, "webhook.Retry", id)
 	defer span.End()
 
@@ -488,6 +550,9 @@ func (s *Service) Retry(ctx context.Context, id, deliveryID uuid.UUID) error {
 
 // RetryFailed requeues every failed delivery of the identified endpoint and returns how many.
 func (s *Service) RetryFailed(ctx context.Context, id uuid.UUID) (int, error) {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return 0, err
+	}
 	ctx, span := startWithID(ctx, "webhook.RetryFailed", id)
 	defer span.End()
 

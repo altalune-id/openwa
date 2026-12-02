@@ -52,6 +52,7 @@ type OIDCLogin struct {
 	onboard          OnboardFn
 	allowSignup      AllowSignupFn
 	isSignupRequired IsSignupRequiredFn
+	gate             SignInGateFn
 	now              func() time.Time
 	log              *slog.Logger
 	unexpected       apperror.UnexpectedFunc
@@ -59,6 +60,11 @@ type OIDCLogin struct {
 
 // OIDCOption tunes OIDCLogin construction.
 type OIDCOption func(*OIDCLogin)
+
+// WithOIDCGate refuses a person after their user is resolved and before onboarding runs.
+func WithOIDCGate(fn SignInGateFn) OIDCOption {
+	return func(o *OIDCLogin) { o.gate = fn }
+}
 
 // WithAllowSignup installs a pre-persistence eligibility check called before ensureFromOIDC.
 func WithAllowSignup(fn AllowSignupFn) OIDCOption {
@@ -120,6 +126,11 @@ func (o *OIDCLogin) Execute(ctx context.Context, claims OIDCClaims) (session.Pri
 		return session.Principal{}, o.unexpected(ctx, "auth.OIDCLogin.Execute: ensureFromOIDC", err)
 	}
 	span.SetAttributes(attribute.String("user.id", u.ID.String()))
+	if o.gate != nil {
+		if err := o.gate(ctx, u.ID); err != nil {
+			return session.Principal{}, err
+		}
+	}
 
 	var (
 		orgID     uuid.UUID

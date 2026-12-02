@@ -259,3 +259,24 @@ func IsDeviceBindingScopeError(err error) bool {
 	_, ok := errors.AsType[*DeviceBindingScopeError](err)
 	return ok
 }
+
+// WiderThanCreatorError refuses a key whose scopes need a role its creator does not hold, such as an org-level scope from a plain member.
+type WiderThanCreatorError struct{}
+
+func (*WiderThanCreatorError) Error() string { return "apikey: wider than its creator's current role" }
+
+// ToAppError maps WiderThanCreatorError to the APK015 PermissionDenied envelope.
+func (*WiderThanCreatorError) ToAppError() *apperror.AppError {
+	return apperror.New(
+		apperror.CodeAPIKeyWiderThanCreator,
+		"This key would hold more than your role allows. Org-level scopes need an owner or admin.",
+		codes.PermissionDenied,
+		&apperrorv1.ErrorDetail{Code: apperror.CodeAPIKeyWiderThanCreator, Meta: map[string]string{"field": "scopes"}},
+	)
+}
+
+// IsWiderThanCreatorError reports whether err's tree contains a *WiderThanCreatorError.
+func IsWiderThanCreatorError(err error) bool {
+	_, ok := errors.AsType[*WiderThanCreatorError](err)
+	return ok
+}

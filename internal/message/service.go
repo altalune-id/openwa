@@ -19,6 +19,7 @@ import (
 	"altalune.id/openwa/internal/platform/events"
 	"altalune.id/openwa/internal/platform/keyset"
 	"altalune.id/openwa/internal/platform/publicid"
+	"altalune.id/openwa/internal/platform/ratelimit"
 	"altalune.id/openwa/internal/platform/tenant"
 )
 
@@ -161,6 +162,28 @@ type Options struct {
 	RetentionDays int
 	StaleAfter    time.Duration
 	Clock         func() time.Time
+	// Throttle holds each caller's sends per device to SendRule; nil sends unthrottled.
+	Throttle *ratelimit.Throttle
+	// QueueCap is how many queued sends a device may hold; 0 means DefaultQueueCap.
+	QueueCap int
+}
+
+// DefaultQueueCap is the queued sends a device holds before Send refuses with MSG012.
+const DefaultQueueCap = 100
+
+// SendDeviceRule limits sends per device whoever asks, so rotating keys cannot multiply one number's rate.
+func SendDeviceRule() ratelimit.Rule {
+	return ratelimit.Rule{Name: "message-send-device", Rate: 60, Per: time.Minute, Burst: 20}
+}
+
+// SendOrgRule limits sends per org across its devices.
+func SendOrgRule() ratelimit.Rule {
+	return ratelimit.Rule{Name: "message-send-org", Rate: 60, Per: time.Minute, Burst: 20}
+}
+
+// SendGlobalRule caps sends across every org on this instance: 20 a second on average.
+func SendGlobalRule() ratelimit.Rule {
+	return ratelimit.Rule{Name: "message-send-global", Rate: 1200, Per: time.Minute, Burst: 200}
 }
 
 // ReceiptInput is a delivery receipt as the engine reported it.
@@ -222,6 +245,8 @@ type Service struct {
 	retentionDays int
 	staleAfter    time.Duration
 	clock         func() time.Time
+	throttle      *ratelimit.Throttle
+	queueCap      int
 }
 
 // NewService binds the service and its recorder to their dependencies.
@@ -235,11 +260,16 @@ func NewService(store Store, log *slog.Logger, unexpected apperror.UnexpectedFun
 		days = DefaultRetentionDays
 	}
 	log = log.With("module", "message")
+	queueCap := opts.QueueCap
+	if queueCap <= 0 {
+		queueCap = DefaultQueueCap
+	}
 	s := &Service{
 		store: store, log: log, unexpected: unexpected, uow: uow,
 		devices: deps.Devices, chats: deps.Chats, transport: deps.Transport, media: deps.Media, fetcher: deps.Fetcher,
 		wake: deps.Waker, webhooks: deps.Webhooks, tenants: deps.Tenants,
 		baseURL: opts.BaseURL, maxMedia: opts.MaxMediaBytes, retentionDays: days, staleAfter: opts.StaleAfter, clock: clock,
+		throttle: opts.Throttle, queueCap: queueCap,
 	}
 	s.recorder = &Recorder{
 		store: store, log: log, unexpected: unexpected, uow: uow, devices: deps.Devices, chats: deps.Chats,
@@ -253,6 +283,9 @@ func (s *Service) Recorder() *Recorder { return s.recorder }
 
 // Send validates and queues one outbound message, then wakes the device's sender.
 func (s *Service) Send(ctx context.Context, deviceID uuid.UUID, in SendInput) (*Message, error) {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return nil, err
+	}
 	ctx, span := tracer.Start(ctx, "message.Send")
 	defer span.End()
 	span.SetAttributes(attribute.String("device.id", deviceID.String()))
@@ -270,6 +303,13 @@ func (s *Service) Send(ctx context.Context, deviceID uuid.UUID, in SendInput) (*
 	}
 	jid, kind, err := recipient(in.To)
 	if err != nil {
+		return nil, err
+	}
+	// SECURITY: the queue is checked and the budgets spent only for a send that could go out, so an org without a linked number cannot drain the shared budget.
+	if err := s.atomic(ctx, op, func(ctx context.Context) error { return s.checkQueue(ctx, deviceID) }); err != nil {
+		return nil, err
+	}
+	if err := s.spendSend(ctx, tc, deviceID); err != nil {
 		return nil, err
 	}
 	if in.Media != nil && len(in.Media.Bytes) == 0 && in.Media.URL != "" {
@@ -293,6 +333,9 @@ func (s *Service) Send(ctx context.Context, deviceID uuid.UUID, in SendInput) (*
 	var out *Message
 	err = retryOnce(func() error {
 		return s.atomic(ctx, op, func(ctx context.Context) error {
+			if queueErr := s.checkQueue(ctx, deviceID); queueErr != nil {
+				return queueErr
+			}
 			chat, chatErr := s.chats.EnsureForJID(ctx, deviceID, jid, "", kind, "")
 			if chatErr != nil {
 				return chatErr
@@ -330,7 +373,11 @@ func (s *Service) Send(ctx context.Context, deviceID uuid.UUID, in SendInput) (*
 func (s *Service) Get(ctx context.Context, id uuid.UUID) (*Message, error) {
 	ctx, span := tracer.Start(ctx, "message.Get")
 	defer span.End()
-	return s.load(ctx, "message.Get", id)
+	m, err := s.load(ctx, "message.Get", id)
+	if err != nil {
+		return nil, err
+	}
+	return redacted(ctx, m)[0], nil
 }
 
 // List pages the caller's project, or returns rows after opts.SinceID.
@@ -348,11 +395,14 @@ func (s *Service) List(ctx context.Context, opts ListOpts) ([]*Message, string, 
 		}
 		return nil, "", s.unexpected(ctx, "message.List: list", err)
 	}
-	return out, next, nil
+	return redacted(ctx, out...), next, nil
 }
 
 // React queues a reaction to message id; an empty emoji removes it.
 func (s *Service) React(ctx context.Context, id uuid.UUID, emoji string) (*Message, error) {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return nil, err
+	}
 	return s.child(ctx, "message.React", id, func(tc tenant.Context, t *Message, pid string) (*Message, error) {
 		return NewReaction(tc.OrgID, tc.ProjectID, t.DeviceID, t.ChatID, pid, t.WAMessageID, emoji)
 	})
@@ -360,6 +410,9 @@ func (s *Service) React(ctx context.Context, id uuid.UUID, emoji string) (*Messa
 
 // Revoke queues a delete-for-everyone of one of the account's own messages.
 func (s *Service) Revoke(ctx context.Context, id uuid.UUID) (*Message, error) {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return nil, err
+	}
 	return s.child(ctx, "message.Revoke", id, func(tc tenant.Context, t *Message, pid string) (*Message, error) {
 		if err := t.CheckRevocable(); err != nil {
 			return nil, err
@@ -370,6 +423,9 @@ func (s *Service) Revoke(ctx context.Context, id uuid.UUID) (*Message, error) {
 
 // Edit queues a new text for one of the account's own text messages, within EditWindow.
 func (s *Service) Edit(ctx context.Context, id uuid.UUID, text string) (*Message, error) {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return nil, err
+	}
 	return s.child(ctx, "message.Edit", id, func(tc tenant.Context, t *Message, pid string) (*Message, error) {
 		if err := t.CheckEditable(s.clock()); err != nil {
 			return nil, err
@@ -456,11 +512,14 @@ func (s *Service) Resolve(ctx context.Context, publicID string) (*Message, error
 	if m.OrgID != tc.OrgID || m.ProjectID != tc.ProjectID {
 		return nil, &NotFoundError{ID: publicID}
 	}
-	return m, nil
+	return redacted(ctx, m)[0], nil
 }
 
 // MarkRead sends read receipts for the chat's unread inbound messages, grouped by sender, then clears the chat's counter.
 func (s *Service) MarkRead(ctx context.Context, chatID uuid.UUID) error {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return err
+	}
 	ctx, span := tracer.Start(ctx, "message.MarkRead")
 	defer span.End()
 	const op = "message.MarkRead"
@@ -518,6 +577,9 @@ func (s *Service) allUnread(ctx context.Context, chatID uuid.UUID) ([]*Message, 
 
 // OpenMedia returns the decrypted attachment of message id; the caller closes the file.
 func (s *Service) OpenMedia(ctx context.Context, id uuid.UUID) (file *os.File, mimeType, filename string, err error) {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return nil, "", "", err
+	}
 	ctx, span := tracer.Start(ctx, "message.OpenMedia")
 	defer span.End()
 	const op = "message.OpenMedia"
@@ -544,6 +606,9 @@ func (s *Service) OpenMedia(ctx context.Context, id uuid.UUID) (file *os.File, m
 
 // IsOnWhatsApp maps each phone registered on WhatsApp to its JID.
 func (s *Service) IsOnWhatsApp(ctx context.Context, deviceID uuid.UUID, phones []string) (map[string]string, error) {
+	if err := tenant.RefuseInVisit(ctx); err != nil {
+		return nil, err
+	}
 	ctx, span := tracer.Start(ctx, "message.IsOnWhatsApp")
 	defer span.End()
 	if _, err := s.devices.Ref(ctx, deviceID); err != nil {
@@ -1048,4 +1113,32 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return string(r[:n])
+}
+
+func (s *Service) checkQueue(ctx context.Context, deviceID uuid.UUID) error {
+	queued, err := s.store.LockQueue(ctx, deviceID)
+	if err != nil {
+		return err
+	}
+	if queued >= s.queueCap {
+		return &QueueFullError{Cap: s.queueCap}
+	}
+	return nil
+}
+
+func (s *Service) spendSend(ctx context.Context, tc tenant.Context, deviceID uuid.UUID) error {
+	device := "device:" + deviceID.String()
+	for _, spend := range []struct {
+		rule    ratelimit.Rule
+		subject string
+	}{
+		{SendDeviceRule(), device},
+		{SendOrgRule(), "org:" + tc.OrgID.String()},
+		{SendGlobalRule(), "global"},
+	} {
+		if err := s.throttle.Spend(ctx, spend.rule, spend.subject); err != nil {
+			return err
+		}
+	}
+	return nil
 }

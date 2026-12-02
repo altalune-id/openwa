@@ -11,6 +11,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"altalune.id/openwa/internal/apperror"
+	"altalune.id/openwa/internal/limits"
+	"altalune.id/openwa/internal/platform/audit"
 	"altalune.id/openwa/internal/platform/tenant"
 )
 
@@ -67,6 +69,9 @@ type AcceptWorkflow struct {
 	users      userStore
 	orgs       orgStore
 	uow        tenant.UnitOfWork
+	limits     Limiter
+	counter    MemberCounter
+	audit      audit.Recording
 	clock      func() time.Time
 	log        *slog.Logger
 	unexpected apperror.UnexpectedFunc
@@ -134,7 +139,8 @@ func (w *AcceptWorkflow) Execute(ctx context.Context, req AcceptRequest) (*Accep
 		return nil, err
 	}
 
-	if _, err := w.orgs.ByID(ctx, inv.OrgID); err != nil {
+	o, err := w.orgs.ByID(ctx, inv.OrgID)
+	if err != nil {
 		span.RecordError(err)
 		return nil, w.unexpected(ctx, "invite.Accept: org lookup", fmt.Errorf("invite.Accept: org lookup: %w", err), "org_id", inv.OrgID)
 	}
@@ -144,7 +150,7 @@ func (w *AcceptWorkflow) Execute(ctx context.Context, req AcceptRequest) (*Accep
 	var m *MembershipRef
 	err = w.uow(tctx, func(ctx context.Context) error {
 		var jErr error
-		if m, jErr = w.join(ctx, inv.OrgID, usr.ID, inv.Role); jErr != nil {
+		if m, jErr = w.join(ctx, o, usr.ID, inv.Role); jErr != nil {
 			return jErr
 		}
 		if sErr := w.invites.Save(ctx, inv); sErr != nil {
@@ -161,7 +167,8 @@ func (w *AcceptWorkflow) Execute(ctx context.Context, req AcceptRequest) (*Accep
 }
 
 // SECURITY: an existing membership is returned untouched; overwriting it would let an invite demote an owner.
-func (w *AcceptWorkflow) join(ctx context.Context, orgID, userID uuid.UUID, role Role) (*MembershipRef, error) {
+func (w *AcceptWorkflow) join(ctx context.Context, o *OrgRef, userID uuid.UUID, role Role) (*MembershipRef, error) {
+	orgID := o.ID
 	existing, err := w.orgs.MembershipOf(ctx, orgID, userID)
 	if err == nil {
 		return existing, nil
@@ -170,10 +177,25 @@ func (w *AcceptWorkflow) join(ctx context.Context, orgID, userID uuid.UUID, role
 		return nil, w.unexpected(ctx, "invite.Accept: membership lookup", fmt.Errorf("invite.Accept: membership lookup: %w", err),
 			"org_id", orgID, "user_id", userID)
 	}
+	if w.limits != nil {
+		err := w.limits.CheckJoin(ctx, w.counter, userID, orgID, o.Name)
+		if err != nil && !limits.IsReachedError(err) {
+			return nil, w.unexpected(ctx, "invite.Accept: limits", err, "org_id", orgID)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 	m := &MembershipRef{OrgID: orgID, UserID: userID, Role: role}
-	if err := w.orgs.SaveMembership(ctx, m); err != nil {
-		return nil, w.unexpected(ctx, "invite.Accept: save membership", fmt.Errorf("invite.Accept: save membership: %w", err),
-			"org_id", orgID, "user_id", userID)
+	err = w.audit.Do(ctx, func(ctx context.Context) (audit.Event, error) {
+		if err := w.orgs.SaveMembership(ctx, m); err != nil {
+			return audit.Event{}, w.unexpected(ctx, "invite.Accept: save membership", fmt.Errorf("invite.Accept: save membership: %w", err),
+				"org_id", orgID, "user_id", userID)
+		}
+		return audit.Event{Action: "member.joined", TargetKind: "user", TargetID: userID.String(), Detail: map[string]string{"role": string(role)}}, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return m, nil
 }

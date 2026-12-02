@@ -11,6 +11,7 @@ import (
 	apperrorv1 "altalune.id/openwa/gen/go/apperror/v1"
 	todov1 "altalune.id/openwa/gen/go/todo/v1"
 	"altalune.id/openwa/internal/apperror"
+	"altalune.id/openwa/internal/org"
 	"altalune.id/openwa/internal/project"
 	"altalune.id/openwa/internal/todo"
 )
@@ -20,16 +21,17 @@ type TodoService struct {
 	todos     *todo.Service
 	todoStore todo.Store
 	projects  *project.Service
+	orgs      *org.Service
 }
 
 // NewTodoService binds the handler to its collaborators.
-func NewTodoService(todos *todo.Service, todoStore todo.Store, projects *project.Service) *TodoService {
-	return &TodoService{todos: todos, todoStore: todoStore, projects: projects}
+func NewTodoService(todos *todo.Service, todoStore todo.Store, projects *project.Service, orgs *org.Service) *TodoService {
+	return &TodoService{todos: todos, todoStore: todoStore, projects: projects, orgs: orgs}
 }
 
 // Create persists a new todo bound to the request's project.
 func (s *TodoService) Create(ctx context.Context, req *connect.Request[todov1.CreateRequest]) (*connect.Response[todov1.CreateResponse], error) {
-	tctx, _, err := scopeToProject(ctx, s.projects, req.Msg.GetProjectId())
+	tctx, _, err := scopeToProject(ctx, s.orgs, s.projects, req.Msg.GetProjectId())
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +44,7 @@ func (s *TodoService) Create(ctx context.Context, req *connect.Request[todov1.Cr
 
 // List returns todos in the request's project.
 func (s *TodoService) List(ctx context.Context, req *connect.Request[todov1.ListRequest]) (*connect.Response[todov1.ListResponse], error) {
-	tctx, _, err := scopeToProject(ctx, s.projects, req.Msg.GetProjectId())
+	tctx, _, err := scopeToProject(ctx, s.orgs, s.projects, req.Msg.GetProjectId())
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +85,8 @@ func (s *TodoService) Delete(ctx context.Context, req *connect.Request[todov1.De
 }
 
 func (s *TodoService) scopeToTodo(ctx context.Context, todoIDRaw string) (context.Context, uuid.UUID, error) {
-	if _, err := principal(ctx); err != nil {
+	p, err := principal(ctx)
+	if err != nil {
 		return nil, uuid.Nil, err
 	}
 	tid, err := parseUUID("todo_id", todoIDRaw)
@@ -94,7 +97,7 @@ func (s *TodoService) scopeToTodo(ctx context.Context, todoIDRaw string) (contex
 	if err != nil {
 		return nil, uuid.Nil, err
 	}
-	tctx, err := scopeToResource(ctx, t.OrgID, t.ProjectID, t.ID, func() error {
+	tctx, err := scopeToResource(ctx, p, t.OrgID, t.ProjectID, t.ID, func() error {
 		return forbiddenErr("todo is outside this credential's reach", "todo_id", tid.String())
 	})
 	if err != nil {

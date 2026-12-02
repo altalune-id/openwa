@@ -34,7 +34,7 @@ func TestBoundBotKey_SendsOnlyOnItsDevice(t *testing.T) {
 	expires := time.Now().Add(time.Hour)
 	_, plaintext, err := keys.Mint(ctx, "bot", scopes, ids, &expires)
 	require.NoError(t, err)
-	e.keyAuthz = apikey.NewAuthenticator(store, nil, apikey.Scheme{}, fakes.NewMembers())
+	e.keyAuthz = apikey.NewAuthenticator(store, nil, apikey.Scheme{}, fakes.PermissiveMembers())
 	h := e.handler()
 
 	post := func(devicePub string) *httptest.ResponseRecorder {

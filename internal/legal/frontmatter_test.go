@@ -1,6 +1,7 @@
 package legal
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -25,4 +26,17 @@ func TestSplitFrontmatter_RejectsBadDate(t *testing.T) {
 func TestHeadings_ReadsLevelTwoOnly(t *testing.T) {
 	t.Parallel()
 	require.Equal(t, []string{"1. A", "2. B"}, headings([]byte("# Title\n\n## 1. A\ntext\n### sub\n## 2. B\n")))
+}
+
+func TestWithoutContact_KeepsAHeadingFollowedByASubHeading(t *testing.T) {
+	body := []byte("## A\n\n### B\n\nkept\n\n## C\n\nEmail %CONTACT%.\n\n## D\n\nlast")
+	got := string(withoutContact(body))
+	for _, want := range []string{"## A", "### B", "kept", "## D"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in %q", want, got)
+		}
+	}
+	if strings.Contains(got, "## C") {
+		t.Fatalf("an emptied section keeps no heading: %q", got)
+	}
 }

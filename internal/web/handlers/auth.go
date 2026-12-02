@@ -127,7 +127,9 @@ func (h *AuthHandler) GetLogin(w http.ResponseWriter, r *http.Request) {
 	if h.AltAuth != nil {
 		lastEmail = h.lastUser(r)
 	}
+	termsURL, privacyURL := h.legalURLs()
 	Render(w, r, templates.LoginLayout(h.Base(r, pageTitle(r, "login.title")), templates.LoginView{
+		TermsURL: termsURL, PrivacyURL: privacyURL,
 		ReturnTo:  SanitizeReturnTo(r.URL.Query().Get("return_to")),
 		LastEmail: lastEmail,
 		LocalAuth: h.localAuthEnabled(r.Context()),
@@ -140,7 +142,9 @@ func (h *AuthHandler) GetAdminLogin(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, ResolveReturnTo(h.Cfg.HTTP.BasePath, ""), http.StatusSeeOther)
 		return
 	}
+	termsURL, privacyURL := h.legalURLs()
 	Render(w, r, templates.LoginLayout(h.Base(r, pageTitle(r, "title.admin_sign_in")), templates.LoginView{
+		TermsURL: termsURL, PrivacyURL: privacyURL,
 		AdminForce: true,
 		LocalAuth:  h.localAuthEnabled(r.Context()),
 	}))
@@ -157,13 +161,19 @@ func (h *AuthHandler) PostLogin(w http.ResponseWriter, r *http.Request) {
 	admin := r.PostForm.Get("admin") == "1"
 
 	principal, err := h.Auth.LoginLocal(r.Context(), auth.Credentials{Email: email, Password: password})
+	if user.IsSuspendedError(err) {
+		h.renderSuspended(w, r, err)
+		return
+	}
 	if err != nil {
 		msg := "Invalid credentials."
 		if !auth.IsInvalidCredentialsError(err) {
 			h.LogErr("web auth: local login", err)
 			msg = "Sign-in failed."
 		}
+		termsURL, privacyURL := h.legalURLs()
 		Render(w, r, templates.LoginLayout(h.Base(r, pageTitle(r, "login.title")), templates.LoginView{
+			TermsURL: termsURL, PrivacyURL: privacyURL,
 			Error:      msg,
 			AdminForce: admin,
 			ReturnTo:   SanitizeReturnTo(r.PostForm.Get("return_to")),
@@ -212,6 +222,8 @@ func (h *AuthHandler) OIDCComplete(ctx context.Context, w http.ResponseWriter, r
 	})
 	if err != nil {
 		switch {
+		case user.IsSuspendedError(err):
+			h.renderSuspended(w, r, err)
 		case user.IsNotInvitedError(err) || auth.IsNotInvitedError(err) || isNotInvitedApp(err):
 			h.renderNotInvited(w, r)
 		case user.IsEmailUnverifiedError(err):

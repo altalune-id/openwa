@@ -9,9 +9,18 @@ type OrgsView struct {
 }
 
 templ orgsActions(d web.LayoutData) {
-	if d.Caps.OrgCreation {
+	if orgCreateShown(d) && d.OrgCreateBlocked != "" {
+		@limitBlockedButton("org-create-blocked", d.Tr("nav.new_organization"), d.OrgCreateBlocked)
+	} else if orgCreateShown(d) {
 		@AppButton(ButtonProps{Kind: ButtonPrimary, Icon: "plus", Label: d.Tr("nav.new_organization"), Href: d.Href("/orgs/new")})
 	}
+}
+
+templ limitBlockedButton(id, label, reason string) {
+	<div data-limit-blocked class="flex flex-col items-end gap-1">
+		@AppButton(ButtonProps{Kind: ButtonPrimary, Icon: "plus", Label: label, Disabled: true, Attrs: templ.Attributes{"aria-describedby": id}})
+		<p id={ id } class="max-w-xs text-end text-xs text-base-content/70">{ reason }</p>
+	</div>
 }
 
 templ OrgsPage(d web.LayoutData, v OrgsView) {
@@ -43,8 +52,12 @@ templ OrgsPage(d web.LayoutData, v OrgsView) {
 	</section>
 }
 
+func orgCreateShown(d web.LayoutData) bool {
+	return d.Caps.OrgCreation && !d.OrgCreateHidden
+}
+
 func orgsEmptyCTA(d web.LayoutData) *ButtonProps {
-	if !d.Caps.OrgCreation {
+	if !orgCreateShown(d) || d.OrgCreateBlocked != "" {
 		return nil
 	}
 	return &ButtonProps{Kind: ButtonPrimary, Label: d.Tr("orgs.create_first"), Href: d.Href("/orgs/new")}

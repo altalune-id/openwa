@@ -12,7 +12,9 @@ import (
 	"github.com/google/uuid"
 
 	"altalune.id/openwa/internal/device"
+	"altalune.id/openwa/internal/limits"
 	"altalune.id/openwa/internal/message"
+	"altalune.id/openwa/internal/platform/ratelimit"
 	"altalune.id/openwa/internal/project"
 	"altalune.id/openwa/internal/web"
 	"altalune.id/openwa/internal/web/templates"
@@ -62,6 +64,15 @@ func (h *DeviceHandler) GetDevices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := templates.DevicesView{ProjectSlug: sc.project.Slug, Total: len(views), Cards: make([]templates.DeviceCard, 0, len(views)), CanManage: h.canManageProject(sc)}
+	if v.CanManage {
+		if err := h.Devices.CreateAllowed(sc.req.Context()); err != nil {
+			msg, ok := limitMessage(sc.req.Context(), err)
+			if !ok {
+				h.LogErr("web device: create allowed", err)
+			}
+			v.CreateBlocked = msg
+		}
+	}
 	for _, dv := range views {
 		switch dv.Status.State {
 		case device.SessionConnected:
@@ -156,7 +167,11 @@ func (h *DeviceHandler) PostDeviceCreate(w http.ResponseWriter, r *http.Request)
 			h.LogErr("web device: create", err)
 		}
 		l := h.layout(sc, "devices.new")
-		RenderStatus(w, sc.req, status, templates.DeviceNewLayout(l, templates.DeviceFormView{ProjectSlug: sc.project.Slug, Name: name, Error: l.Tr(key)}))
+		msg, ok := limitMessage(sc.req.Context(), err)
+		if !ok {
+			msg = l.Tr(key)
+		}
+		RenderStatus(w, sc.req, status, templates.DeviceNewLayout(l, templates.DeviceFormView{ProjectSlug: sc.project.Slug, Name: name, Error: msg}))
 		return
 	}
 	h.SetFlash(w, sc.req, web.FlashOK, "flash.device_created", "Name", d.Name)
@@ -171,7 +186,11 @@ func (h *DeviceHandler) createAndPair(w http.ResponseWriter, sc ProjectScope) {
 			h.LogErr("web device: create default", err)
 		}
 		l := h.layout(sc, "devices.connect.title")
-		h.writeConnect(w, sc, status, templates.DeviceConnectView{ProjectSlug: sc.project.Slug, Error: l.Tr(key)})
+		msg, ok := limitMessage(sc.req.Context(), err)
+		if !ok {
+			msg = l.Tr(key)
+		}
+		h.writeConnect(w, sc, status, templates.DeviceConnectView{ProjectSlug: sc.project.Slug, Error: msg})
 		return
 	}
 	_, err = h.Devices.StartLink(sc.req.Context(), d.ID)
@@ -647,6 +666,10 @@ func deviceErrorKey(err error) string {
 		return "devices.error.already_linked"
 	case whatsapp.IsNotOwnedError(err):
 		return "devices.error.not_owned"
+	case isPairPhoneLimit(err):
+		return "devices.error.number_throttled"
+	case ratelimit.IsLimitedError(err):
+		return "devices.error.throttled"
 	}
 	return "devices.error.link_failed"
 }
@@ -657,6 +680,10 @@ func deviceFormError(err error) (key string, status int) {
 
 func deviceWriteStatus(err error) int {
 	switch {
+	case limits.IsReachedError(err):
+		return http.StatusConflict
+	case ratelimit.IsLimitedError(err):
+		return http.StatusTooManyRequests
 	case device.IsInvalidNameError(err), device.IsInvalidRulesError(err), whatsapp.IsInvalidPhoneError(err), device.IsNameTakenError(err):
 		return http.StatusUnprocessableEntity
 	case device.IsStaleVersionError(err), device.IsRulesShapeConflictError(err), whatsapp.IsAlreadyLinkedError(err), whatsapp.IsLinkTimeoutError(err), whatsapp.IsNotConnectedError(err):
@@ -669,4 +696,9 @@ func deviceWriteStatus(err error) int {
 		return http.StatusNotFound
 	}
 	return http.StatusInternalServerError
+}
+
+func isPairPhoneLimit(err error) bool {
+	le, ok := ratelimit.AsLimitedError(err)
+	return ok && le.Rule == device.PairPhoneRule().Name
 }

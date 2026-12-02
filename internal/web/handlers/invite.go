@@ -8,8 +8,11 @@ import (
 
 	"github.com/google/uuid"
 
+	"altalune.id/openwa/internal/i18n"
 	"altalune.id/openwa/internal/invite"
+	"altalune.id/openwa/internal/limits"
 	"altalune.id/openwa/internal/org"
+	"altalune.id/openwa/internal/platform/ratelimit"
 	"altalune.id/openwa/internal/platform/tenant"
 	"altalune.id/openwa/internal/web"
 	"altalune.id/openwa/internal/web/templates"
@@ -42,10 +45,36 @@ func (h *InviteHandler) GetList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	canManage, _ := h.Orgs.IsManager(r.Context(), o.ID, p.UserID)
-	Render(w, r, templates.InvitesLayout(h.LayoutForOrg(r, pageTitle(r, "invites.title"), slug, "invites"), templates.InvitesView{
-		OrgSlug: slug, Invites: inviteRows(items), CanManage: canManage, Disabled: !h.Caps.InvitesEnabled,
-	}))
+	m, err := h.Orgs.MembershipOf(r.Context(), o.ID, p.UserID)
+	canInviteOwner := err == nil && m.Role == org.RoleOwner
+	v := templates.InvitesView{
+		OrgSlug: slug, Invites: inviteRows(items), CanManage: canManage, CanInviteOwner: canInviteOwner, Disabled: !h.Caps.InvitesEnabled,
+	}
+	if h.Caps.InvitesEnabled {
+		h.fillSeats(r, o, &v)
+	}
+	Render(w, r, templates.InvitesLayout(h.LayoutForOrg(r, pageTitle(r, "invites.title"), slug, "invites"), v))
 }
+
+func (h *InviteHandler) fillSeats(r *http.Request, o *org.Org, v *templates.InvitesView) {
+	seats, err := h.Invites.Seats(r.Context(), o.ID)
+	if err != nil {
+		h.LogErr("web invite: seats", err)
+		return
+	}
+	if seats.Unlimited() {
+		return
+	}
+	v.Seats = &templates.SeatsView{Used: seats.Used, Max: seats.Max, Pending: seats.Pending}
+	if seats.Used < seats.Max {
+		return
+	}
+	re := &limits.ReachedError{Key: limits.OrgMembers, Max: seats.Max, Reason: limits.ReasonLimit, Name: o.Name, Pending: seats.Pending}
+	v.SeatsBlocked = limits.Message(i18n.From(r.Context()).String(), h.Cfg.Mode, re, h.Cfg.Compliance.ContactEmail)
+}
+
+//i18n:use invites.error.already_sent
+//i18n:use invites.error.daily_cap
 
 // PostSend handles POST /orgs/{slug}/invites.
 func (h *InviteHandler) PostSend(w http.ResponseWriter, r *http.Request) {
@@ -75,6 +104,22 @@ func (h *InviteHandler) PostSend(w http.ResponseWriter, r *http.Request) {
 		h.LogErr("web invite: send", err)
 		if invite.IsInvitesDisabledError(err) {
 			h.ErrorPageKey(w, r, http.StatusConflict, "error.save_failed", err)
+			return
+		}
+		if msg, ok := limitMessage(r.Context(), err); ok {
+			h.ErrorPage(w, r, http.StatusConflict, pageTitle(r, "invites.title"), msg)
+			return
+		}
+		if invite.IsOwnerRequiredError(err) {
+			h.ErrorPageKey(w, r, http.StatusForbidden, "error.forbidden", err)
+			return
+		}
+		if invite.IsAlreadyInvitedError(err) {
+			h.ErrorPage(w, r, http.StatusConflict, pageTitle(r, "invites.title"), pageTitle(r, "invites.error.already_sent"), err)
+			return
+		}
+		if ratelimit.IsLimitedError(err) {
+			h.ErrorPage(w, r, http.StatusTooManyRequests, pageTitle(r, "invites.title"), pageTitle(r, "invites.error.daily_cap"), err)
 			return
 		}
 		h.ErrorPageKey(w, r, http.StatusBadRequest, "error.save_failed", err)

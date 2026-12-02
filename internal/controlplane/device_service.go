@@ -5,10 +5,12 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	devicev1 "altalune.id/openwa/gen/go/device/v1"
 	"altalune.id/openwa/internal/device"
+	"altalune.id/openwa/internal/org"
 	"altalune.id/openwa/internal/platform/tenant"
 	"altalune.id/openwa/internal/project"
 )
@@ -17,16 +19,17 @@ import (
 type DeviceService struct {
 	devices  *device.Service
 	projects *project.Service
+	orgs     *org.Service
 }
 
 // NewDeviceService binds the handler to its collaborators.
-func NewDeviceService(devices *device.Service, projects *project.Service) *DeviceService {
-	return &DeviceService{devices: devices, projects: projects}
+func NewDeviceService(devices *device.Service, projects *project.Service, orgs *org.Service) *DeviceService {
+	return &DeviceService{devices: devices, projects: projects, orgs: orgs}
 }
 
 // ListDevices returns the devices of the request's project, or of the principal's active project.
 func (s *DeviceService) ListDevices(ctx context.Context, req *connect.Request[devicev1.ListDevicesRequest]) (*connect.Response[devicev1.ListDevicesResponse], error) {
-	tctx, err := scopeToActiveProject(ctx, s.projects, req.Msg.GetProjectId())
+	tctx, err := scopeToActiveProject(ctx, s.orgs, s.projects, req.Msg.GetProjectId())
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +59,7 @@ func (s *DeviceService) GetDevice(ctx context.Context, req *connect.Request[devi
 
 // CreateDevice adds a device to the request's project.
 func (s *DeviceService) CreateDevice(ctx context.Context, req *connect.Request[devicev1.CreateDeviceRequest]) (*connect.Response[devicev1.CreateDeviceResponse], error) {
-	tctx, err := scopeToActiveProject(ctx, s.projects, req.Msg.GetProjectId())
+	tctx, err := scopeToActiveProject(ctx, s.orgs, s.projects, req.Msg.GetProjectId())
 	if err != nil {
 		return nil, err
 	}
@@ -168,11 +171,21 @@ func (s *DeviceService) scopeToDevice(ctx context.Context, raw string) (context.
 	if err != nil {
 		return nil, device.DeviceView{}, err
 	}
-	d, err := s.devices.Locate(tenant.Into(ctx, tenant.Context{OrgID: p.ActiveOrgID, UserID: p.UserID}), strings.TrimSpace(raw))
+	var d *device.Device
+	p, err = searchOrgs(ctx, s.orgs, p, func(orgID uuid.UUID) (bool, error) {
+		d, err = s.devices.Locate(tenant.Into(ctx, tenant.Context{OrgID: orgID, UserID: p.UserID}), strings.TrimSpace(raw))
+		if device.IsNotFoundError(err) {
+			return false, nil
+		}
+		return err == nil, err
+	})
 	if err != nil {
 		return nil, device.DeviceView{}, err
 	}
-	tctx, err := scopeToResource(ctx, d.OrgID, d.ProjectID, d.ID, func() error {
+	if d == nil {
+		return nil, device.DeviceView{}, &device.NotFoundError{ID: strings.TrimSpace(raw)}
+	}
+	tctx, err := scopeToResource(ctx, p, d.OrgID, d.ProjectID, d.ID, func() error {
 		return &device.NotFoundError{ID: d.PublicID}
 	})
 	if err != nil {
@@ -193,7 +206,7 @@ func (s *DeviceService) resolveDevice(ctx context.Context, projectRaw, deviceRaw
 		}
 		return tctx, v.Device, nil
 	}
-	tctx, err := scopeToActiveProject(ctx, s.projects, projectRaw)
+	tctx, err := scopeToActiveProject(ctx, s.orgs, s.projects, projectRaw)
 	if err != nil {
 		return nil, nil, err
 	}

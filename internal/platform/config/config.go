@@ -61,6 +61,13 @@ type Config struct {
 	Outbox        OutboxConfig        `yaml:"outbox"        mapstructure:"outbox"`
 	Retention     RetentionConfig     `yaml:"retention"     mapstructure:"retention"`
 	Media         MediaConfig         `yaml:"media"         mapstructure:"media"`
+	RateLimit     RateLimitConfig     `yaml:"rateLimit"     mapstructure:"rateLimit"`
+}
+
+// RateLimitConfig is the one switch for every rate limit.
+type RateLimitConfig struct {
+	// SECURITY: false turns off every rate limit, the per-IP failed-credential gate included.
+	Enabled bool `yaml:"enabled" mapstructure:"enabled" awareness:"-"`
 }
 
 // RetentionConfig sets how long messages are kept when a project has no setting of its own.
@@ -107,6 +114,7 @@ type ComplianceConfig struct {
 	TermsURL          string `yaml:"termsURL"          mapstructure:"termsURL"          validate:"omitempty,url"`
 	PrivacyURL        string `yaml:"privacyURL"        mapstructure:"privacyURL"        validate:"omitempty,url"`
 	RequireAcceptance bool   `yaml:"requireAcceptance" mapstructure:"requireAcceptance"`
+	ContactEmail      string `yaml:"contactEmail"      mapstructure:"contactEmail"      validate:"omitempty,email" awareness:"-"`
 }
 
 // BrandConfig names the product in the console shell.
@@ -141,6 +149,8 @@ type HTTPConfig struct {
 	StateSecret  string    `yaml:"stateSecret"  mapstructure:"stateSecret"  awareness:"required,secret,bootstrap"`
 	RobotsTxt    string    `yaml:"robotsTxt"    mapstructure:"robotsTxt"`
 	CSP          CSPConfig `yaml:"csp"          mapstructure:"csp"`
+	// TrustedProxyHops is how many proxies that append to X-Forwarded-For sit in front of openwa; 0 keys rate limits on RemoteAddr.
+	TrustedProxyHops int `yaml:"trustedProxyHops" mapstructure:"trustedProxyHops" awareness:"required" validate:"gte=0"`
 }
 
 // CSPConfig configures the Content-Security-Policy response header.
@@ -440,7 +450,18 @@ func validateCloud(c *Config) error {
 	if err := validateAutoMigrateNeedsMigrator(c); err != nil {
 		return err
 	}
+	if err := validateCloudLegalContact(c); err != nil {
+		return err
+	}
 	return validateCloudStateSecret(c)
+}
+
+func validateCloudLegalContact(c *Config) error {
+	builtIn := c.Compliance.TermsURL == "" || c.Compliance.PrivacyURL == ""
+	if builtIn && strings.TrimSpace(c.Compliance.ContactEmail) == "" {
+		return errors.New("config: mode=cloud serving the built-in terms or privacy page requires compliance.contactEmail (set " + EnvVar("compliance.contactEmail") + ")")
+	}
+	return nil
 }
 
 func validateCloudOIDC(c *Config) error {

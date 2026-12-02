@@ -61,3 +61,12 @@ func TestAsAppError_ThroughMissingError(t *testing.T) {
 		t.Errorf("Code()=%q want %q", ae.Code(), apperror.CodeTenantMissing)
 	}
 }
+
+func TestIsSupportReasonRequiredError(t *testing.T) {
+	if !tenant.IsSupportReasonRequiredError(fmt.Errorf("assume: %w", &tenant.SupportReasonRequiredError{})) {
+		t.Fatal("IsSupportReasonRequiredError should walk fmt.Errorf %w chains")
+	}
+	if tenant.IsSupportReasonRequiredError(&tenant.ReadOnlyError{}) {
+		t.Fatal("another tenant error must not match")
+	}
+}

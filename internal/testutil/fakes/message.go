@@ -438,6 +438,19 @@ func (f *Message) HasMatched(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
+// LockQueue counts the device's queued outbound rows under the fake's lock.
+func (f *Message) LockQueue(_ context.Context, deviceID uuid.UUID) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, m := range f.rows {
+		if m.DeviceID == deviceID && m.Direction == message.DirectionOut && m.Status == message.StatusQueued {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (f *Message) CountUnreadInbound(ctx context.Context, chatID uuid.UUID) (int, error) {
 	tc, err := tenant.From(ctx)
 	if err != nil {
