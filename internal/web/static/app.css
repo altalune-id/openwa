@@ -4963,6 +4963,9 @@
   .focus\:opacity-100:focus {
     opacity: 100%;
   }
+  .focus-visible\:outline-primary:focus-visible {
+    outline-color: var(--color-primary);
+  }
   .has-checked\:border-primary:has(:checked) {
     border-color: var(--color-primary);
   }
