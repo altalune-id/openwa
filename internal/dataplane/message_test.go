@@ -2,9 +2,11 @@ package dataplane_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -378,32 +380,173 @@ func TestSendMessage_ConcurrentSameKeyIsInProgress(t *testing.T) {
 	require.Equal(t, http.StatusAccepted, (<-done).Code)
 }
 
-func TestSendMessage_ConcurrencyIsBounded(t *testing.T) {
+func TestSendMessage_FullPoolIsRefusedAtOnce(t *testing.T) {
 	e := newEnv(true)
 	e.messages.gate, e.messages.entered = make(chan struct{}), make(chan struct{}, 8)
-	const total, limit = 6, 2
-	e.sendLimit = limit
+	e.sendLimit = 2
+	beta, gamma := e.addOrg("beta"), e.addOrg("gamma")
 	h := e.handler()
+	t.Cleanup(func() {
+		select {
+		case <-e.messages.gate:
+		default:
+			close(e.messages.gate)
+		}
+	})
+	body := []byte(`{"to":"628111222333","text":"held"}`)
 	var wg sync.WaitGroup
-	codes := make(chan int, total)
-	for i := range total {
+	codes := make(chan int, 2)
+	for _, base := range []string{project, beta} {
 		wg.Go(func() {
-			b := []byte(fmt.Sprintf(`{"to":"628111222333","text":"n%d"}`, i))
-			codes <- do(t, h, http.MethodPost, project+"/devices/"+e.deviceAPub+"/messages", "application/json", b, nil).Code
+			codes <- do(t, h, http.MethodPost, base+"/devices/"+e.deviceAPub+"/messages", "application/json", body, nil).Code
 		})
-	}
-	for range limit {
 		<-e.messages.entered
 	}
-	require.Never(t, func() bool { return len(e.messages.entered) > 0 }, 150*time.Millisecond, 10*time.Millisecond, "a send beyond the bound waits for a slot")
+	for _, base := range []string{gamma, project} {
+		rec := sendWithin(t, h, base+"/devices/"+e.deviceAPub+"/messages", bytes.NewReader(body))
+		require.Equal(t, http.StatusTooManyRequests, rec.Code, base)
+		require.Contains(t, rec.Body.String(), `"code":"rate_limited"`)
+		require.NotEmpty(t, rec.Header().Get("Retry-After"))
+	}
 	close(e.messages.gate)
 	wg.Wait()
 	close(codes)
 	for c := range codes {
 		require.Equal(t, http.StatusAccepted, c)
 	}
-	require.LessOrEqual(t, e.messages.maxActive, limit)
-	require.Len(t, e.messages.sends, total)
+	require.Len(t, e.messages.sends, 2)
+}
+
+func TestSendMessage_OneOrgCannotTakeEverySlot(t *testing.T) {
+	e := newEnv(true)
+	e.messages.gate, e.messages.entered = make(chan struct{}), make(chan struct{}, 8)
+	e.sendLimit = 4
+	beta := e.addOrg("beta")
+	h := e.handler()
+	t.Cleanup(func() {
+		select {
+		case <-e.messages.gate:
+		default:
+			close(e.messages.gate)
+		}
+	})
+	path := project + "/devices/" + e.deviceAPub + "/messages"
+	body := []byte(`{"to":"628111222333","text":"held"}`)
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() { do(t, h, http.MethodPost, path, "application/json", body, nil) })
+		<-e.messages.entered
+	}
+	third := make(chan int, 1)
+	wg.Go(func() { third <- do(t, h, http.MethodPost, path, "application/json", body, nil).Code })
+	select {
+	case code := <-third:
+		require.Equal(t, http.StatusTooManyRequests, code)
+	case <-e.messages.entered:
+		t.Fatal("one org took more than its share of send slots")
+	}
+	wg.Go(func() {
+		do(t, h, http.MethodPost, beta+"/devices/"+e.deviceAPub+"/messages", "application/json", body, nil)
+	})
+	select {
+	case <-e.messages.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("another org found no free send slot")
+	}
+	close(e.messages.gate)
+	wg.Wait()
+}
+
+// SECURITY: guards the cross-tenant stall, where slow uploads from other orgs held every send slot.
+func TestSendMessage_SlowUploadsDoNotBlockAnotherOrg(t *testing.T) {
+	e := newEnv(true)
+	e.sendLimit = 2
+	beta, gamma := e.addOrg("beta"), e.addOrg("gamma")
+	h := e.handler()
+	var wg sync.WaitGroup
+	var pipes []*io.PipeWriter
+	for _, base := range []string{project, beta} {
+		pr, pw := io.Pipe()
+		t.Cleanup(func() { _ = pw.Close() })
+		pipes = append(pipes, pw)
+		started := make(chan struct{})
+		wg.Go(func() {
+			sendWithin(t, h, base+"/devices/"+e.deviceAPub+"/messages", &startReader{r: pr, started: started})
+		})
+		select {
+		case <-started:
+		case <-time.After(2 * time.Second):
+			t.Fatal("the slow upload never started reading")
+		}
+	}
+	rec := sendWithin(t, h, gamma+"/devices/"+e.deviceAPub+"/messages", strings.NewReader(`{"to":"628111222333","text":"halo"}`))
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	for _, pw := range pipes {
+		_, _ = pw.Write([]byte(`{"to":"628111222333","text":"late"}`))
+		_ = pw.Close()
+	}
+	wg.Wait()
+}
+
+// SECURITY: guards process memory, which grew with every org reading a body at once.
+func TestSendMessage_InFlightBodiesAreCappedAcrossOrgs(t *testing.T) {
+	e := newEnv(true)
+	e.sendLimit = 2
+	var bases []string
+	for i := range 5 {
+		bases = append(bases, e.addOrg(fmt.Sprintf("org%d", i)))
+	}
+	h := e.handler()
+	var wg sync.WaitGroup
+	t.Cleanup(wg.Wait)
+	for _, base := range bases[:4] {
+		pr, pw := io.Pipe()
+		t.Cleanup(func() { _ = pw.Close() })
+		started := make(chan struct{})
+		wg.Go(func() {
+			sendWithin(t, h, base+"/devices/"+e.deviceAPub+"/messages", &startReader{r: pr, started: started})
+		})
+		select {
+		case <-started:
+		case <-time.After(2 * time.Second):
+			t.Fatal("a slow upload never started reading")
+		}
+	}
+	pr, pw := io.Pipe()
+	t.Cleanup(func() { _ = pw.Close() })
+	started, done := make(chan struct{}), make(chan int, 1)
+	wg.Go(func() {
+		done <- sendWithin(t, h, bases[4]+"/devices/"+e.deviceAPub+"/messages", &startReader{r: pr, started: started}).Code
+	})
+	select {
+	case code := <-done:
+		require.Equal(t, http.StatusTooManyRequests, code)
+	case <-started:
+		t.Fatal("a body was read beyond the in-flight cap")
+	}
+}
+
+type startReader struct {
+	r       io.Reader
+	once    sync.Once
+	started chan struct{}
+}
+
+func (s *startReader) Read(p []byte) (int, error) {
+	s.once.Do(func() { close(s.started) })
+	return s.r.Read(p)
+}
+
+func sendWithin(t *testing.T, h http.Handler, path string, body io.Reader) *httptest.ResponseRecorder {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, path, body)
+	req.Header.Set("Authorization", "Bearer "+testKey)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
 }
 
 // NOTE: a read without a credential is the masked 404 (the route needs a key), while device and write routes answer 401.

@@ -48,19 +48,24 @@ func (h *Handler) sendMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	deviceID := dev.ID
-	// SECURITY: a bounded number of sends hold their decoded media at once, so concurrent large uploads cannot exhaust memory.
-	select {
-	case h.sendSlot <- struct{}{}:
-		defer func() { <-h.sendSlot }()
-	case <-r.Context().Done():
-		h.fail(w, r, &UnavailableError{})
+	releaseOrg, err := h.slots.org(req.scope.orgID)
+	if err != nil {
+		h.fail(w, r, err)
 		return
 	}
+	defer releaseOrg()
 	in, err := h.decodeSend(w, r)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	// SECURITY: a bounded number of sends hold their decoded media at once, so concurrent large uploads cannot exhaust memory.
+	releaseSend, err := h.slots.send()
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	defer releaseSend()
 	// SECURITY: the recipient is validated here, so a bare string ParseJID would accept never reaches the engine.
 	if err = message.ValidateRecipient(in.To); err != nil {
 		h.fail(w, r, err)
