@@ -25,7 +25,7 @@ them too.
    mkdir -p openwa && cd openwa
    curl -fsSLO https://github.com/altalune-id/openwa/releases/latest/download/compose.yaml
    test -e .env || {
-     curl -fsSL -o .env https://github.com/altalune-id/openwa/releases/latest/download/example.env
+     curl -fsSL -o .env https://github.com/altalune-id/openwa/releases/latest/download/compose.env.example
      echo "OPENWA_HTTP_STATE_SECRET=$(openssl rand -hex 32)" >> .env
      echo "OPENWA_SECURITY_ENCRYPTION_KEY=$(openssl rand -hex 32)" >> .env
    }
