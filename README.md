@@ -1,4 +1,4 @@
-# openwa
+# <img src="internal/web/static/openwa-mark-16.svg" width="36" alt=""> openwa
 
 [![CI](https://github.com/altalune-id/openwa/actions/workflows/ci.yml/badge.svg)](https://github.com/altalune-id/openwa/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/altalune-id/openwa/actions/workflows/codeql.yml/badge.svg)](https://github.com/altalune-id/openwa/actions/workflows/codeql.yml)
@@ -51,7 +51,14 @@ Open `.env`, set `OPENWA_GENESIS_EMAIL` and `OPENWA_GENESIS_PASSWORD`, then star
 docker compose up -d
 ```
 
-Open <http://localhost:5150> and sign in with that email and password. Keep `.env` safe: the
+Open the one-time setup link it prints, and create the admin with the same email and password as
+in `.env`:
+
+```bash
+docker compose logs openwa | grep -o 'http[^"]*onboard?token=[^"]*'
+```
+
+After that, sign in at <http://localhost:5150>. Keep `.env` safe: the
 encryption key in it must never change. openwa listens on localhost only; to reach it from other
 machines, put an HTTPS reverse proxy in front and set `OPENWA_HTTP_BASE_URL`.
 
