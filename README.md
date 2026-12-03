@@ -19,6 +19,11 @@ own systems through a REST API, webhooks and MCP.
 
 </div>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshot-dark.png">
+  <img alt="OpenWA Numbers page: linked WhatsApp numbers and their connection state" src="docs/assets/screenshot-light.png">
+</picture>
+
 ## Features
 
 - **Devices**: link a WhatsApp account as a companion device by QR code or phone-number code,
