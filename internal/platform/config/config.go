@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/go-playground/validator/v10"
+	"golang.org/x/net/http/httpguts"
 
 	"altalune.id/openwa/internal/platform/db"
 	"altalune.id/openwa/internal/platform/notify"
@@ -151,6 +152,8 @@ type HTTPConfig struct {
 	CSP          CSPConfig `yaml:"csp"          mapstructure:"csp"`
 	// TrustedProxyHops is how many proxies that append to X-Forwarded-For sit in front of openwa; 0 keys rate limits on RemoteAddr.
 	TrustedProxyHops int `yaml:"trustedProxyHops" mapstructure:"trustedProxyHops" awareness:"required" validate:"gte=0"`
+	// ClientIPHeader names a header the edge overwrites with the client IP on every request; it wins over TrustedProxyHops when it parses.
+	ClientIPHeader string `yaml:"clientIPHeader" mapstructure:"clientIPHeader"`
 }
 
 // CSPConfig configures the Content-Security-Policy response header.
@@ -405,6 +408,9 @@ func validateInvariants(c *Config) error {
 	if err := validateBaseURLNeeded(c); err != nil {
 		return err
 	}
+	if err := validateClientIPHeader(c); err != nil {
+		return err
+	}
 	switch c.Mode {
 	case ModeSelfhosted:
 		if err := validateSelfhosted(c); err != nil {
@@ -556,6 +562,28 @@ func IsDataPlaneBaseURLRequiredError(err error) bool {
 func validateBaseURLNeeded(c *Config) error {
 	if c.DataPlane.Enabled && c.HTTP.BaseURL == "" {
 		return &DataPlaneBaseURLRequiredError{}
+	}
+	return nil
+}
+
+// HTTPClientIPHeaderInvalidError reports an http.clientIPHeader that is not a valid HTTP header name.
+type HTTPClientIPHeaderInvalidError struct {
+	Value string
+}
+
+func (e *HTTPClientIPHeaderInvalidError) Error() string {
+	return fmt.Sprintf("config: http.clientIPHeader %q is not a valid HTTP header name (set %s)", e.Value, EnvVar("http.clientIPHeader"))
+}
+
+// IsHTTPClientIPHeaderInvalidError reports whether err is a *HTTPClientIPHeaderInvalidError.
+func IsHTTPClientIPHeaderInvalidError(err error) bool {
+	var target *HTTPClientIPHeaderInvalidError
+	return errors.As(err, &target)
+}
+
+func validateClientIPHeader(c *Config) error {
+	if h := c.HTTP.ClientIPHeader; h != "" && !httpguts.ValidHeaderFieldName(h) {
+		return &HTTPClientIPHeaderInvalidError{Value: h}
 	}
 	return nil
 }

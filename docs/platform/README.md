@@ -223,8 +223,10 @@ A request refused by a rate limit or a suspension keeps its charge too, except a
 creator is suspended: it still answers 401 but gives the charge back. A person with no active
 org is charged `api-org` for the first org the request binds (`ratelimit.ChargeOrg`), and is
 refunded then, or when the request ends without binding one.
-The client IP is the `http.trustedProxyHops`-th `X-Forwarded-For` entry from the right, else the
-connection address; an IPv6 client is keyed by its /64.
+The client IP is the value of the `http.clientIPHeader` header when set and it parses, else the
+`http.trustedProxyHops`-th `X-Forwarded-For` entry from the right, else the connection address; an
+IPv6 client is keyed by its /64. Set `http.clientIPHeader` only to a header the edge overwrites on
+every request (`X-Real-Ip` on Railway).
 
 `Send` refuses `MSG012` once a device holds 100 queued messages, counted under the device row
 lock, and checks that before fetching a media URL. A refused send spends no bucket. Media URL
