@@ -44,6 +44,7 @@ When the two disagree, the contract wins and the recipe is a bug.
 | [`config`](config/README.md)         | keys, precedence, modes, awareness tags       |
 | [`deployment`](deployment/README.md) | docker, Postgres roles, probes, observability |
 | [`workers`](deployment/workers.md)   | scheduler and queue across replicas, NATS     |
+| [`sign-up`](deployment/sign-up.md)   | who may sign in and invite, per mode and OIDC |
 
 ## Conventions
 

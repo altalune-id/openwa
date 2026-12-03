@@ -53,21 +53,101 @@ PRs. The pre-push hook tests only the packages changed against `origin/main`;
 Store tests live beside the store (`postgres_test.go` next to `postgres.go`);
 the full per-module file set is [`modules`](docs/modules/README.md).
 
+## Local dev
+
+```bash
+make build
+OPENWA_DB_DSN='postgres://openwa:openwa@localhost:5432/openwa?sslmode=disable' OPENWA_DB_ALLOW_BYPASS_RLS=true \
+  OPENWA_SECURITY_ENCRYPTION_KEY=$(openssl rand -hex 32) OPENWA_HTTP_BASE_URL=http://localhost:5150 \
+  OPENWA_GENESIS_EMAIL=admin@local OPENWA_GENESIS_PASSWORD=change-me ./bin/openwa serve
+make compose-up   # Postgres + Mailpit + NATS + openwa from compose.dev.yaml
+```
+
+openwa is at `http://127.0.0.1:5150/login`; Mailpit at `http://127.0.0.1:8025`. `make help` lists
+every target. For cloud mode, copy `config.example.yaml` to `config.yaml`, edit it and run
+`./bin/openwa -c config.yaml serve`. `compose.yaml` and `example.env` are the self-hosting stack in
+the README, not the dev stack: keep them working with the quick start
+(`internal/platform/config/compose_test.go` and the CI `compose-quickstart` job check them).
+
+## Layout
+
+```
+openwa/
+├── api/                # buf-managed proto sources, incl. the (mcp.v1.tool) annotation
+├── cmd/openwa/         # main package
+├── cmd/protoc-gen-mcp/ # protoc plugin: annotated RPCs → MCP tool registrations
+├── cmd/…               # build-time tools: comment-lint, i18n-lint, gen-config-example, gen-tenant-tables
+├── docs/               # architecture, surfaces, scopes, MCP, configuration, deployment, CLI contract, integration
+├── gen/                # generated proto (do not edit)
+├── internal/
+│   ├── apperror/       # stable error codes + Reporter fan-out
+│   ├── auth/           # local + OIDC login orchestration
+│   ├── boot/           # composition root
+│   ├── cli/            # cobra command tree — the cli surface (S6)
+│   ├── device/, message/, chat/, contact/, webhook/, whatsapp/, alert/, phone/   # WhatsApp modules
+│   ├── limits/         # deployment count limits
+│   ├── apikey/, blog/, invite/, onboard/, org/, project/, todo/, user/   # platform domain modules
+│   ├── legal/          # embedded Terms of Service + Privacy Policy markdown
+│   ├── controlplane/   # Connect-RPC surface (S2), mounted at /api/
+│   ├── dataplane/      # REST surface for integrators (S3), mounted at /api/v1/
+│   ├── ingest/         # inbound provider webhooks (S4), mounted at /hooks/
+│   ├── mcp/            # MCP surface (S7): auth, scope catalog, metadata, the Apps UI bundle
+│   ├── i18n/           # locale bundles + the SSR locale middleware
+│   ├── password/       # argon2id hashing
+│   ├── platform/       # authn, capabilities, config, db, notify, outbox, sealer, session, surfaces, tenant, tokens
+│   ├── testutil/       # hand-written fakes and test harnesses (no mocks)
+│   └── web/            # console surface (S1): templ + htmx handlers, icons, static assets
+├── logger/, mailer/, nanoid/, reqid/, scheduler/, slug/, telemetry/, worker/   # exported roots
+├── httpclient/, mcp/   # exported roots: SSRF-guarded HTTP client, MCP server runtime
+├── schema/             # embedded goose migrations + RLS guard
+├── scripts/            # vendoring, templ normalization, DB provisioning, smoke checks
+└── version/            # build-time version info
+```
+
+## Exported packages
+
+Safe for external Go projects to import:
+
+| Package      | Purpose                                                                      |
+| ------------ | ---------------------------------------------------------------------------- |
+| `reqid`      | UUIDv7 request-ID propagation                                                |
+| `nanoid`     | 21-char nanoid generator                                                     |
+| `worker`     | Supervisor + Worker interface + HTTP/Func adapters                           |
+| `scheduler`  | Cron/interval job runner — system and per-tenant scope, leader election      |
+| `logger`     | `slog.Handler` — auto-attaches request_id/trace_id, key redaction            |
+| `telemetry`  | OTel tracer + meter + Prometheus reader                                      |
+| `mailer`     | Transactional mail — `console`, `smtp`, `resend` drivers                     |
+| `httpclient` | Retrying HTTP client whose dialer refuses private and loopback addresses     |
+| `mcp`        | Scope-checked MCP tool registry over the MCP Go SDK's streamable-HTTP server |
+
+Before 1.0.0 a minor release may break them; pin exact versions. After 1.0.0 the exported surface
+is frozen, additive changes only. Everything under `internal/` is private.
+
 ## Releasing
 
-Two workflows drive publication:
+Two workflows publish:
 
-- `.github/workflows/dev.yml` — every push to `main` builds a multi-arch
-  Docker image and pushes `:edge` + `:<short-sha>` to GHCR.
-- `.github/workflows/release.yml` — a tag matching `v*.*.*` (or a
-  published GitHub Release, or `workflow_dispatch`) runs GoReleaser:
-  cross-compiled binaries (linux/darwin × amd64/arm64), tar.gz archives,
-  checksums, SBOMs, cosign signatures, Docker `:{version}` + `:latest`.
+- `.github/workflows/dev.yml`: every push to `main` builds a multi-arch image from `Dockerfile`
+  and pushes `:edge` and `:<short-sha>` to GHCR.
+- `.github/workflows/release.yml`: a `v*.*.*` tag runs GoReleaser. It builds linux and darwin
+  binaries for amd64 and arm64, tar.gz archives, `checksums.txt` with a cosign bundle, SBOMs and a
+  provenance attestation. It builds the image from those binaries (`Dockerfile.release`), pushes
+  `:<version>`, `:<major>.<minor>` and `:latest`, signs it, and attaches `compose.yaml`,
+  `example.env` and `docs/install-with-ai.md` to the GitHub release.
 
-Cut a release with `git tag -a v0.1.0 -m "v0.1.0" && git push origin v0.1.0`.
-Pre-releases: `v0.2.0-rc.1` — GoReleaser's `prerelease: auto` marks them.
-Never re-tag or delete a published version — the module proxy is forever.
-Roll a new version with a `retract` directive in `go.mod` instead.
+CI runs `goreleaser check` and a snapshot release on every PR. Before tagging:
+
+```bash
+go mod tidy -diff && go vet ./... && go test -race ./...
+go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+git tag -a v0.1.0 -m "v0.1.0" && git push origin v0.1.0
+```
+
+A new minor line (`0.2.0`) also bumps `OPENWA_VERSION` in `example.env` in the same PR.
+
+Prereleases (`v0.2.0-rc.1`) are marked by `prerelease: auto` and get no `:latest` or
+`:<major>.<minor>` tag. Never re-tag or delete a published version: the module proxy keeps the
+original. Ship a fix in a new version with a `retract` directive in `go.mod`.
 
 ## Adding a domain module
 

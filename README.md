@@ -1,124 +1,146 @@
 # openwa
 
-Multitenant WhatsApp gateway — Templ + HTMX SSR + Connect-RPC on one HTTP listener. Module path: `altalune.id/openwa`. Binary: `openwa`.
-openwa is forked from altempl, the altalune template.
+[![CI](https://github.com/altalune-id/openwa/actions/workflows/ci.yml/badge.svg)](https://github.com/altalune-id/openwa/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/altalune-id/openwa/actions/workflows/codeql.yml/badge.svg)](https://github.com/altalune-id/openwa/actions/workflows/codeql.yml)
+[![Release](https://img.shields.io/github/v/release/altalune-id/openwa?sort=semver)](https://github.com/altalune-id/openwa/releases/latest)
+[![Image](https://img.shields.io/badge/image-ghcr.io%2Faltalune--id%2Fopenwa-2496ED?logo=docker&logoColor=white)](https://github.com/altalune-id/openwa/pkgs/container/openwa)
+[![Go](https://img.shields.io/github/go-mod/go-version/altalune-id/openwa)](go.mod)
+[![License](https://img.shields.io/github/license/altalune-id/openwa)](LICENSE)
+
+A self-hosted WhatsApp gateway: link WhatsApp accounts, then send and receive messages from your
+own systems through a REST API, webhooks and MCP.
+
+[Releases](https://github.com/altalune-id/openwa/releases) · [Docs](docs/README.md) ·
+[Integration guide](docs/integration/README.md)
+
+## Features
+
+- **Devices**: link a WhatsApp account as a companion device by QR code or phone-number code,
+  like WhatsApp Web, and watch its connection state.
+- **Messages**: send text, media, voice notes, locations, replies, mentions and reactions; read
+  chats, contacts, groups and message history. Each device sends at a paced, human rate.
+- **Webhooks**: signed outbound events for received messages, message status and device state,
+  with retries.
+- **Inbound rules**: per-device rules decide which received messages count as `message.matched`,
+  the event an automated responder listens to.
+- **Your AI**: an MCP server lets Claude, ChatGPT or any MCP client send and read messages
+  (`message_send`, `message_list`, `chat_list`, `device_list` and more).
+- **Teams**: organizations, projects, invites and scoped API keys, with a web console and the
+  `openwa` CLI.
+
+openwa drives a companion device, not the official WhatsApp Business Platform. It is meant for
+conversations, not bulk sending: read [rate and anti-ban](docs/integration/README.md#rate-and-anti-ban).
 
 ## Quick start
 
-Local development (Postgres; the DSN user must have `CREATEDB`):
+Needs Docker with Compose v2 and `openssl`.
 
 ```bash
-make compose-up
-export TEST_PG_DSN=postgres://openwa:openwa@localhost:5432/openwa_test?sslmode=disable
-make check
+mkdir -p openwa && cd openwa
+curl -fsSLO https://github.com/altalune-id/openwa/releases/latest/download/compose.yaml
+test -e .env || {
+  curl -fsSL -o .env https://github.com/altalune-id/openwa/releases/latest/download/example.env
+  echo "OPENWA_HTTP_STATE_SECRET=$(openssl rand -hex 32)" >> .env
+  echo "OPENWA_SECURITY_ENCRYPTION_KEY=$(openssl rand -hex 32)" >> .env
+}
 ```
 
-Full stack (Postgres + Mailpit + openwa) via `compose.yaml`:
+Open `.env`, set `OPENWA_GENESIS_EMAIL` and `OPENWA_GENESIS_PASSWORD`, then start it:
 
 ```bash
-make compose-up
-# openwa:  http://127.0.0.1:5150/login    (compose sets OPENWA_HTTP_BASE_URL=http://localhost:5150)
-# mailpit:  http://127.0.0.1:8025    (every outbound email lands here)
+docker compose up -d
 ```
 
-Cloud config (Postgres + OIDC):
+Open <http://localhost:5150> and sign in with that email and password. Keep `.env` safe: the
+encryption key in it must never change. openwa listens on localhost only; to reach it from other
+machines, put an HTTPS reverse proxy in front and set `OPENWA_HTTP_BASE_URL`.
+
+### Set up with an AI agent
+
+Paste this into Claude Code, Codex, Cursor or another coding agent:
+
+```text
+Set up openwa on this machine with Docker Compose.
+Fetch and follow https://github.com/altalune-id/openwa/releases/latest/download/install-with-ai.md
+Ask me before installing software, changing ports or writing files outside ./openwa.
+Generate the secrets locally, never print them, and never overwrite an existing .env.
+Finish by showing `docker compose ps`, the health check result and the URL to open.
+```
+
+## Other ways to run
+
+openwa stores its data in Postgres only. Every way to run it needs a Postgres database and its DSN
+in `OPENWA_DB_DSN`.
+
+**Docker, one container.** Point it at a Postgres you already run:
 
 ```bash
-cp config.example.yaml config.yaml    # edit; set http.baseURL (OPENWA_HTTP_BASE_URL), the data plane needs it
-make build
-./bin/openwa -c config.yaml serve
+printf 'OPENWA_DB_DSN=%s\nOPENWA_DB_ALLOW_BYPASS_RLS=true\nOPENWA_GENESIS_EMAIL=%s\nOPENWA_GENESIS_PASSWORD=%s\nOPENWA_HTTP_BASE_URL=%s\nOPENWA_HTTP_STATE_SECRET=%s\nOPENWA_SECURITY_ENCRYPTION_KEY=%s\n' \
+  'postgres://openwa:secret@db.example.com:5432/openwa?sslmode=require' you@example.com change-me \
+  http://localhost:5150 "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > openwa.env
+docker run -d --name openwa -p 127.0.0.1:5150:5150 --env-file openwa.env ghcr.io/altalune-id/openwa:latest
 ```
 
-`make help` lists every target. `make check` is the pre-commit gate; releases are cut with
-GoReleaser from `.goreleaser.yaml` — see [`CONTRIBUTING.md`](CONTRIBUTING.md#releasing).
+**Binary.** Download the archive for your OS (Linux or macOS, amd64 or arm64) from
+[Releases](https://github.com/altalune-id/openwa/releases/latest), then:
 
-## Layout
-
-```
-openwa/
-├── api/                # buf-managed proto sources, incl. the (mcp.v1.tool) annotation
-├── cmd/openwa/        # main package
-├── cmd/protoc-gen-mcp/ # protoc plugin: annotated RPCs → MCP tool registrations
-├── cmd/…               # build-time tools: comment-lint, i18n-lint, gen-config-example, gen-tenant-tables
-├── docs/               # architecture, surfaces, scopes, MCP, configuration, deployment, CLI contract, templates
-├── gen/                # generated proto (do not edit)
-├── internal/
-│   ├── apperror/       # stable error codes + Reporter fan-out
-│   ├── auth/           # local + OIDC login orchestration
-│   ├── boot/           # composition root
-│   ├── cli/            # cobra command tree — the cli surface (S6)
-│   ├── apikey/, blog/, invite/, onboard/, org/, project/, todo/, user/   # domain modules
-│   ├── legal/          # embedded Terms of Service + Privacy Policy markdown
-│   ├── controlplane/   # Connect-RPC surface (S2), mounted at /api/
-│   ├── dataplane/      # REST surface for integrators (S3), mounted at /api/v1/
-│   ├── ingest/         # inbound provider webhooks (S4), mounted at /hooks/
-│   ├── mcp/            # MCP surface (S7): auth, scope catalog, metadata, the Apps UI bundle
-│   ├── i18n/           # locale bundles + the SSR locale middleware
-│   ├── password/       # argon2id hashing
-│   ├── platform/       # authn, capabilities, config, db, notify, outbox, sealer, session, surfaces, tenant, tokens
-│   ├── testutil/       # hand-written fakes and test harnesses (no mocks)
-│   └── web/            # console surface (S1): templ + htmx handlers, icons, static assets
-├── logger/, mailer/, nanoid/, reqid/, scheduler/, telemetry/, worker/   # exported roots
-├── httpclient/, mcp/   # exported roots: SSRF-guarded HTTP client, MCP server runtime
-├── schema/             # embedded goose migrations + RLS guard
-├── scripts/            # vendoring, templ normalization, DB provisioning, smoke checks
-└── version/            # build-time version info
+```bash
+tar xzf openwa_*.tar.gz
+export OPENWA_DB_DSN='postgres://openwa:secret@localhost:5432/openwa?sslmode=disable' OPENWA_DB_ALLOW_BYPASS_RLS=true
+export OPENWA_GENESIS_EMAIL=you@example.com OPENWA_GENESIS_PASSWORD=change-me OPENWA_HTTP_BASE_URL=http://localhost:5150
+export OPENWA_HTTP_STATE_SECRET=$(openssl rand -hex 32) OPENWA_SECURITY_ENCRYPTION_KEY=$(openssl rand -hex 32)
+./openwa serve
 ```
 
-## Exported packages
+Save both secrets: a new encryption key cannot read data sealed with the old one. For production
+Postgres roles with row-level security on, see [deployment](docs/deployment/README.md#postgres).
+To check a download, see [verify a release](docs/deployment/README.md#verify-a-release).
 
-Safe for external Go projects to import:
+**From source.** Needs Go (version in [`go.mod`](go.mod)) and the same Postgres settings.
 
-| Package      | Purpose                                                                      |
-| ------------ | ---------------------------------------------------------------------------- |
-| `reqid`      | UUIDv7 request-ID propagation                                                |
-| `nanoid`     | 21-char nanoid generator                                                     |
-| `worker`     | Supervisor + Worker interface + HTTP/Func adapters                           |
-| `scheduler`  | Cron/interval job runner — system and per-tenant scope, leader election      |
-| `logger`     | `slog.Handler` — auto-attaches request_id/trace_id, key redaction            |
-| `telemetry`  | OTel tracer + meter + Prometheus reader                                      |
-| `mailer`     | Transactional mail — `console`, `smtp`, `resend` drivers                     |
-| `httpclient` | Retrying HTTP client whose dialer refuses private and loopback addresses     |
-| `mcp`        | Scope-checked MCP tool registry over the MCP Go SDK's streamable-HTTP server |
+```bash
+git clone https://github.com/altalune-id/openwa && cd openwa
+make build && ./bin/openwa serve
+```
 
-Pre-1.0.0: minor releases may break; pin exact versions. Post-1.0.0:
-exported surface is frozen, additive changes only. Everything under
-`internal/` is private.
+## Upgrade
 
-## Sign-up and invitation policies
+Set `OPENWA_VERSION` in `.env` to `latest`, a minor line (`0.1`) or an exact release (`0.1.0`),
+then:
 
-| Mode                | Sign-in path                                  | Behavior                                                                                     |
-| ------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Selfhosted, no OIDC | Local `/login` (genesis + password-set users) | Works. No invites, no T&C step.                                                              |
-| Selfhosted, no OIDC | `POST /orgs/{slug}/invites`                   | Blocked with 409; invites banner shown, form hidden.                                         |
-| Selfhosted + OIDC   | Uninvited OIDC sign-in                        | Rejected before persistence; renders a 403 "not invited" page.                               |
-| Selfhosted + OIDC   | Invited OIDC sign-in                          | User created, membership from invite, `/welcome` (T&C), then dashboard.                      |
-| Cloud (OIDC forced) | Invited OIDC sign-in                          | Same as selfhosted + OIDC invited.                                                           |
-| Cloud (OIDC forced) | Uninvited OIDC sign-in                        | User created, no silent org, redirect to `/signup/complete` to name the org + first project. |
+```bash
+docker compose pull && docker compose up -d
+```
 
-Invite issuance requires `mode=cloud` or `oidc.issuer` set. `/signup/complete` runs only in cloud mode; the T&C checkbox appears when `compliance.requireAcceptance=true`.
+Migrations run on start. Back up the `postgres` volume first. Before 1.0, a release may change
+config: read the [release notes](https://github.com/altalune-id/openwa/releases).
 
-## Documentation
+## Configuration
 
-| Doc                                                   | For                                                                                             |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [`config`](docs/config/README.md)                     | precedence, awareness tags, modes, first-boot                                                   |
-| [`deployment`](docs/deployment/README.md)             | docker, DB roles, RLS, replica, observability, OIDC                                             |
-| [`cli`](docs/cli/README.md)                           | stable command tree, exit codes, output envelopes                                               |
-| [`architecture`](docs/architecture/README.md)         | the layer map: surfaces, domain, data                                                           |
-| [`surfaces`](docs/surfaces/README.md)                 | the seven surfaces, their mounts, credentials, rules                                            |
-| [`multitenancy`](docs/multitenancy/README.md)         | what a tenant is, how the schema and RLS enforce it                                             |
-| [`request scope`](docs/multitenancy/request-scope.md) | how a request gets its tenant scope                                                             |
-| [`scopes`](docs/scopes/README.md)                     | the scope catalog integrators mint keys against                                                 |
-| [`mcp`](docs/mcp/README.md)                           | the MCP surface: mount, auth, tools, UI, testing                                                |
-| [`error codes`](docs/errors/README.md)                | stable error codes and their envelopes                                                          |
-| [`modules`](docs/modules/README.md)                   | adding a domain module                                                                          |
-| [`platform`](docs/platform/README.md)                 | adding a platform primitive                                                                     |
-| [`integration`](docs/integration/README.md)           | connecting a system to WhatsApp: keys, pairing, sending, webhooks, events, the AI-agent pattern |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md)                  | workflow, testing, release                                                                      |
-| [`GLOSSARY.md`](GLOSSARY.md)                          | one concept, one name — canonical terminology                                                   |
-| [`AGENTS.md`](AGENTS.md)                              | rules for AI coding agents                                                                      |
+Add any setting to `.env`, then run `docker compose up -d` again.
+
+| Setting                    | Keys                                                                       |
+| -------------------------- | -------------------------------------------------------------------------- |
+| Image tag                  | `OPENWA_VERSION`                                                           |
+| Host address and port      | `OPENWA_PORT` (default `127.0.0.1:5150`)                                   |
+| Public URL behind a proxy  | `OPENWA_HTTP_BASE_URL`                                                     |
+| Real email                 | `OPENWA_MAIL_DRIVER=smtp` and `OPENWA_MAIL_SMTP_*`                         |
+| Sign-in and invites (OIDC) | `OPENWA_OIDC_ISSUER`, `OPENWA_OIDC_CLIENT_ID`, `OPENWA_OIDC_CLIENT_SECRET` |
+| MCP server                 | `OPENWA_MCP_ENABLED`, `OPENWA_TOKENS_ISSUER`                               |
+
+`OPENWA_HTTP_BASE_URL` defaults to `http://localhost:5150`; set it to the public URL so webhook
+media links work. Without OIDC only the first admin signs in, and invites stay off. The compose
+stack connects to its own Postgres as superuser with row-level security off, so tenant isolation
+rests on the app's checks; a shared instance should use the role setup in
+[deployment](docs/deployment/README.md#postgres). Every key, its default and when it is safe to
+change: [config](docs/config/README.md). Production: [deployment](docs/deployment/README.md).
+Sign-up policies: [sign-up](docs/deployment/sign-up.md). MCP setup: [mcp](docs/mcp/README.md).
+
+## Contributing
+
+Dev setup, tests, layout and releases: [CONTRIBUTING.md](CONTRIBUTING.md). Rules for AI coding
+agents: [AGENTS.md](AGENTS.md).
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+[MIT](LICENSE)
