@@ -1,4 +1,8 @@
-# <img src="internal/web/static/openwa-mark-16.svg" width="36" alt=""> openwa
+<div align="center">
+
+<img src="internal/web/static/openwa-mark-16.svg" width="72" alt="OpenWA logo">
+
+# OpenWA
 
 [![CI](https://github.com/altalune-id/openwa/actions/workflows/ci.yml/badge.svg)](https://github.com/altalune-id/openwa/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/altalune-id/openwa/actions/workflows/codeql.yml/badge.svg)](https://github.com/altalune-id/openwa/actions/workflows/codeql.yml)
@@ -12,6 +16,8 @@ own systems through a REST API, webhooks and MCP.
 
 [Releases](https://github.com/altalune-id/openwa/releases) · [Docs](docs/README.md) ·
 [Integration guide](docs/integration/README.md)
+
+</div>
 
 ## Features
 
@@ -28,7 +34,7 @@ own systems through a REST API, webhooks and MCP.
 - **Teams**: organizations, projects, invites and scoped API keys, with a web console and the
   `openwa` CLI.
 
-openwa drives a companion device, not the official WhatsApp Business Platform. It is meant for
+OpenWA drives a companion device, not the official WhatsApp Business Platform. It is meant for
 conversations, not bulk sending: read [rate and anti-ban](docs/integration/README.md#rate-and-anti-ban).
 
 ## Quick start
@@ -59,7 +65,7 @@ docker compose logs openwa | grep -o 'http[^"]*onboard?token=[^"]*'
 ```
 
 After that, sign in at <http://localhost:5150>. Keep `.env` safe: the
-encryption key in it must never change. openwa listens on localhost only; to reach it from other
+encryption key in it must never change. OpenWA listens on localhost only; to reach it from other
 machines, put an HTTPS reverse proxy in front and set `OPENWA_HTTP_BASE_URL`.
 
 ### Set up with an AI agent
@@ -67,7 +73,7 @@ machines, put an HTTPS reverse proxy in front and set `OPENWA_HTTP_BASE_URL`.
 Paste this into Claude Code, Codex, Cursor or another coding agent:
 
 ```text
-Set up openwa on this machine with Docker Compose.
+Set up OpenWA on this machine with Docker Compose.
 Fetch and follow https://github.com/altalune-id/openwa/releases/latest/download/install-with-ai.md
 Ask me before installing software, changing ports or writing files outside ./openwa.
 Generate the secrets locally, never print them, and never overwrite an existing .env.
@@ -76,7 +82,7 @@ Finish by showing `docker compose ps`, the health check result and the URL to op
 
 ## Other ways to run
 
-openwa stores its data in Postgres only. Every way to run it needs a Postgres database and its DSN
+OpenWA stores its data in Postgres only. Every way to run it needs a Postgres database and its DSN
 in `OPENWA_DB_DSN`.
 
 **Docker, one container.** Point it at a Postgres you already run:
