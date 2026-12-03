@@ -123,6 +123,8 @@ http:
   basePath: ""
   # [required] env: OPENWA_HTTP_BASE_URL
   baseURL: ""
+  # env: OPENWA_HTTP_CLIENT_IP_HEADER
+  clientIPHeader: ""
   # env: OPENWA_HTTP_COOKIE_SECURE
   cookieSecure: ""
   csp:

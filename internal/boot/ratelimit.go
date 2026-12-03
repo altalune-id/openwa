@@ -62,6 +62,7 @@ func credentialGate(cfg *config.Config, kernel *platform.Kernel, code string, an
 		Limiter:   kernel.CredentialLimit,
 		Rule:      authFailRule(),
 		Anonymous: anonymous,
+		Header:    cfg.HTTP.ClientIPHeader,
 		Hops:      cfg.HTTP.TrustedProxyHops,
 		Code:      code,
 		Log:       kernel.Log,

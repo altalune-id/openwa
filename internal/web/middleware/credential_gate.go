@@ -18,6 +18,7 @@ type CredentialGate struct {
 	Rule    ratelimit.Rule
 	// Anonymous charges each request without a credential against the client IP; the zero Rule lets them through.
 	Anonymous ratelimit.Rule
+	Header    string
 	Hops      int
 	Code      string
 	Log       *slog.Logger
@@ -43,7 +44,7 @@ func (g CredentialGate) Wrap(next http.Handler) http.Handler {
 			rule = g.Anonymous
 		}
 		ctx := r.Context()
-		subject := ratelimit.IPSubject(web.ClientIP(r, g.Hops))
+		subject := ratelimit.IPSubject(web.ClientIP(r, g.Header, g.Hops))
 		key := ratelimit.Key(rule, subject)
 		res, err := g.Limiter.Allow(ctx, key, rule)
 		if err != nil {
