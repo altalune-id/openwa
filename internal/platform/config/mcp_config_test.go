@@ -50,10 +50,13 @@ func TestValidate_MCPInvariants(t *testing.T) {
 			wantAud: "not a url#frag",
 		},
 		{
-			name:     "enabled without tokens.issuer is refused",
-			mutate:   func(c *Config) { c.Tokens.Issuer = "" },
+			name: "enabled without tokens.issuer is refused in cloud mode",
+			mutate: func(c *Config) {
+				c.Mode = ModeCloud
+				c.Tokens.Issuer = ""
+			},
 			is:       IsMCPIssuerRequiredError,
-			wantSubs: []string{"mcp.enabled", "tokens.issuer", "OPENWA_TOKENS_ISSUER"},
+			wantSubs: []string{"mcp.enabled", "tokens.issuer", "OPENWA_TOKENS_ISSUER", "selfhosted"},
 		},
 		{
 			name:     "enabled without http.baseURL and no explicit audience is refused",
@@ -245,6 +248,7 @@ func TestValidate_MCPInvariants(t *testing.T) {
 
 func TestValidate_MCPErrorHelpersRejectOtherErrors(t *testing.T) {
 	cfg := validMCPConfig()
+	cfg.Mode = ModeCloud
 	cfg.Tokens.Issuer = ""
 
 	err := cfg.Validate()
@@ -262,6 +266,58 @@ func TestValidate_MCPErrorHelpersRejectOtherErrors(t *testing.T) {
 	}
 	if IsMCPIssuerRequiredError(nil) {
 		t.Fatal("IsMCPIssuerRequiredError(nil) must be false")
+	}
+}
+
+func TestValidate_MCPWithoutIssuerBoots(t *testing.T) {
+	withRequiredEnv(t)
+	t.Setenv("HOME", t.TempDir())
+	t.Chdir(t.TempDir())
+	t.Setenv("OPENWA_MODE", "selfhosted")
+	t.Setenv("OPENWA_HTTP_BASE_URL", "")
+	t.Setenv("OPENWA_DATAPLANE_ENABLED", "false")
+	t.Setenv("OPENWA_MCP_ENABLED", "true")
+
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.MCP.Enabled || cfg.Tokens.Issuer != "" {
+		t.Fatalf("want mcp enabled with no issuer, got enabled=%v issuer=%q", cfg.MCP.Enabled, cfg.Tokens.Issuer)
+	}
+}
+
+func TestValidate_MCPWithoutIssuerCloudRefused(t *testing.T) {
+	cfg := mcpTestConfig()
+	cfg.Mode = ModeCloud
+	cfg.MCP.Enabled = true
+
+	if err := validateMCP(cfg); !IsMCPIssuerRequiredError(err) {
+		t.Fatalf("validateMCP = %v, want MCPIssuerRequiredError", err)
+	}
+}
+
+func TestValidate_MCPWithIssuerStillNeedsBaseURL(t *testing.T) {
+	cfg := mcpTestConfig()
+	cfg.Tokens.Issuer = "https://issuer.example.com"
+	cfg.MCP.Enabled = true
+
+	if err := cfg.Validate(); !IsMCPBaseURLRequiredError(err) {
+		t.Fatalf("Validate = %v, want MCPBaseURLRequiredError", err)
+	}
+}
+
+func TestValidate_MCPWithoutIssuerDerivesAudience(t *testing.T) {
+	cfg := mcpTestConfig()
+	cfg.MCP.Enabled = true
+	cfg.HTTP.BaseURL = "https://app.example.com"
+	cfg.HTTP.BasePath = "/app"
+
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	if cfg.MCP.Audience != "https://app.example.com/app/mcp" {
+		t.Fatalf("MCP.Audience = %q, want the derived mount", cfg.MCP.Audience)
 	}
 }
 

@@ -143,6 +143,20 @@ func TestPostgresStore_UnopenablePayloadIsNotSignedIn(t *testing.T) {
 	require.False(t, ok)
 }
 
+func TestPostgresStore_SystemSessionIsNotSignedIn(t *testing.T) {
+	sqlDB, cfg := newPostgresSessionDB(t)
+	pool := db.Pool{W: sqlDB, R: sqlDB}
+	store := session.NewStore(cfg, pool, testSealer(t), nil)
+	forged := session.System(uuid.New(), uuid.Nil, []string{"devices:read"})
+	forged.UserID = seedPostgresUser(t, sqlDB, cfg)
+
+	require.NoError(t, store.Save(t.Context(), "sid-sys", forged, time.Now().Add(time.Hour)))
+	p, ok, err := store.Load(t.Context(), "sid-sys")
+	require.NoError(t, err)
+	require.False(t, ok)
+	require.Empty(t, p.Scopes)
+}
+
 func testSealer(t *testing.T) sealer.Sealer {
 	t.Helper()
 	key := make([]byte, sealer.KeyLen)

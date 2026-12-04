@@ -5,33 +5,42 @@ exit codes: [`cli`](../cli/README.md). Task recipes: [`howto/`](../howto/README.
 
 ## Docker
 
-```bash
-make docker
-docker run --rm -p 5150:5150 \
-  -e OPENWA_DB_DSN='postgres://openwa:openwa@host.docker.internal:5432/openwa?sslmode=disable' \
-  -e OPENWA_DB_ALLOW_BYPASS_RLS=true \
-  -e OPENWA_SECURITY_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
-  -e OPENWA_GENESIS_EMAIL=admin@local -e OPENWA_GENESIS_PASSWORD=change-me \
-  openwa:dev
-```
+Self-hosting with Docker Compose, one container or the binary: the [README](../../README.md#quick-start).
+`compose.yaml` and `compose.env.example` are attached to every release. `make docker` builds `openwa:dev`
+from source.
 
-| Tag                                                  | Source                               | Built by                    |
-| ---------------------------------------------------- | ------------------------------------ | --------------------------- |
-| `ghcr.io/altalune-id/openwa:edge`                    | latest push to `main`                | `.github/workflows/dev.yml` |
-| `ghcr.io/altalune-id/openwa:<short-sha>`             | that push, pinned                    | same                        |
-| `ghcr.io/altalune-id/openwa:<version>`               | tagged release (`v0.1.0` → `:0.1.0`) | GoReleaser, `release.yml`   |
-| `ghcr.io/altalune-id/openwa:latest`                  | most recent tagged release           | same                        |
-| `ghcr.io/altalune-id/openwa:<version>-{amd64,arm64}` | per-arch inputs to the manifest      | same                        |
+| Tag                                          | Source                               | Built by                    |
+| -------------------------------------------- | ------------------------------------ | --------------------------- |
+| `ghcr.io/altalune-id/openwa:edge`            | latest push to `main`                | `.github/workflows/dev.yml` |
+| `ghcr.io/altalune-id/openwa:<short-sha>`     | that push, pinned                    | same                        |
+| `ghcr.io/altalune-id/openwa:<version>`       | tagged release (`v0.1.0` → `:0.1.0`) | GoReleaser, `release.yml`   |
+| `ghcr.io/altalune-id/openwa:<major>.<minor>` | newest release of that minor line    | same                        |
+| `ghcr.io/altalune-id/openwa:latest`          | most recent tagged release           | same                        |
 
 The image is distroless `nonroot`, `ENTRYPOINT ["/openwa"]`, `CMD ["serve"]`, exposing 5150 — so any
-subcommand runs as `docker run --rm openwa:dev migrate status`. Releases are cosign-signed and carry
-an `attest-build-provenance` attestation. The owner segment comes from `GHCR_OWNER` on release and
+subcommand runs as `docker run --rm openwa:dev migrate status`. Release images are built from the
+GoReleaser binaries (`Dockerfile.release`) and cosign-signed; release archives carry an
+`attest-build-provenance` attestation. A prerelease tag (`v0.2.0-rc.1`) gets only its exact version
+tag. The owner segment comes from `GHCR_OWNER` on release and
 `github.repository_owner` on `main`. Base images are digest-pinned in `Dockerfile` — refresh with
 `docker manifest inspect <ref>` and update the two `ARG` lines.
 
+## Verify a release
+
+```bash
+cosign verify-blob --bundle checksums.txt.sigstore.json \
+  --certificate-identity 'https://github.com/altalune-id/openwa/.github/workflows/release.yml@refs/tags/v0.1.0' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+sha256sum --check --ignore-missing checksums.txt
+gh attestation verify openwa_0.1.0_linux_amd64.tar.gz -R altalune-id/openwa
+cosign verify ghcr.io/altalune-id/openwa:0.1.0 \
+  --certificate-identity 'https://github.com/altalune-id/openwa/.github/workflows/release.yml@refs/tags/v0.1.0' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
 ## Local dev stack (compose)
 
-`compose.yaml` starts Postgres 17 + [Mailpit](https://mailpit.axllent.org/) + NATS (JetStream,
+`compose.dev.yaml` starts Postgres 17 + [Mailpit](https://mailpit.axllent.org/) + NATS (JetStream,
 token `openwa-dev`) + openwa, under `docker compose` or `podman-compose`. openwa is at
 `http://127.0.0.1:5150/login`; every outbound email lands in Mailpit at `http://127.0.0.1:8025`.
 
@@ -165,6 +174,8 @@ rendered view at `basePath + /api/docs`. All three sit behind `api.openapi.requi
 them.
 
 ## OIDC
+
+Who may sign in and when invites work, per mode: [`sign-up`](sign-up.md).
 
 Sign-in, CLI login and bearer tokens all come from one Othra project, whose issuer is
 `https://<othra>/p/<handle>`. Register in this order, because Othra reads the app's RFC 9728

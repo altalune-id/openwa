@@ -101,7 +101,7 @@ one account once and never overwrite it. Boot writes nothing — it reconciles t
 | `http.baseURL`                      | `""`                    | `required`                        | Public URL. Both resource identifiers derive from it.                                                                                                                                                                                                    |
 | `http.cookieSecure`                 | `baseURL` is https      | `-`                               | Marks cookies `Secure`; an explicit `true` or `false` wins over the default.                                                                                                                                                                             |
 | `http.stateSecret`                  | `""`                    | `required, secret, bootstrap`     | Base64url, at least 32 bytes; generate with `openssl rand -hex 32`. Required in cloud mode; left empty in selfhosted, boot uses an ephemeral key. Every signed cookie gets its own key derived from it.                                                  |
-| `tokens.issuer`                     | `""`                    | `required, mode:cloud`            | Issuer the bearer verifier trusts; must equal `oidc.issuer`. **MCP needs it always.**                                                                                                                                                                    |
+| `tokens.issuer`                     | `""`                    | `required, mode:cloud`            | Issuer the bearer verifier trusts; must equal `oidc.issuer`. **Cloud MCP needs it.**                                                                                                                                                                     |
 | `tokens.audience`                   | `baseURL+basePath+/api` | `required, mode:cloud, bootstrap` | The control plane's Othra resource identifier. Not the MCP audience.                                                                                                                                                                                     |
 | `tokens.clockSkew`                  | `60s`                   | `-`                               | Leeway on `exp` / `iat` / `nbf`.                                                                                                                                                                                                                         |
 | `tokens.introspection.clientID`     | `""`                    | `-`                               | The API resource server's public id; set it to accept `othra_pt_` personal tokens.                                                                                                                                                                       |
@@ -168,8 +168,10 @@ one account once and never overwrite it. Boot writes nothing — it reconciles t
 
 ## MCP and queue
 
-- `mcp.enabled` mounts S7 at `basePath + /mcp`; boot fails without `tokens.issuer` and without
-  `http.baseURL` or `mcp.audience`. Keys, defaults, setup order, Apps UI: [`mcp`](../mcp/README.md).
+- `mcp.enabled` mounts S7 at `basePath + /mcp`. With `tokens.issuer` set, boot also needs
+  `http.baseURL` or `mcp.audience`. Without an issuer, `/mcp` accepts API keys only, and only in
+  `mode: selfhosted`; cloud mode refuses to boot. Keys, defaults, setup order, Apps UI:
+  [`mcp`](../mcp/README.md).
 - `queue.*` is the NATS connection behind `Submit` and `Emit`: [`queue`](../queue/README.md#config).
 
 ## Database
@@ -247,7 +249,7 @@ rotates the endpoint secret.
 `config.Validate()` runs on every boot with specific messages (e.g.
 `mode=cloud requires oidc.issuer`). MCP's four failures are typed:
 `MCPIssuerRequiredError`, `MCPBaseURLRequiredError`, `MCPAudienceInvalidError`,
-`MCPAudienceMismatchError`.
+`MCPAudienceMismatchError`. `MCPIssuerRequiredError` fires only in `mode: cloud`.
 
 Boot additionally asserts that every table in `schema.RequiredTableSuffixes` exists, failing with
 `schema: missing table(s) …`. Goose records only a version number and never checksums, so editing

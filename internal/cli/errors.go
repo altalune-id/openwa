@@ -273,3 +273,21 @@ func IsNoSystemOrgError(err error) bool {
 	_, ok := errors.AsType[*NoSystemOrgError](err)
 	return ok
 }
+
+// ProjectSlugInCloudError reports `init --project-slug` in cloud mode, where init creates no org to hold the project.
+type ProjectSlugInCloudError struct{}
+
+func (e *ProjectSlugInCloudError) Error() string {
+	return "--project-slug needs mode selfhosted: in cloud mode init creates no org"
+}
+
+// ToAppError maps the refusal to InvalidArgument.
+func (e *ProjectSlugInCloudError) ToAppError() *apperror.AppError {
+	return apperror.New(apperror.CodeValidation, e.Error(), codes.InvalidArgument)
+}
+
+// IsProjectSlugInCloudError reports whether err is a *ProjectSlugInCloudError.
+func IsProjectSlugInCloudError(err error) bool {
+	_, ok := errors.AsType[*ProjectSlugInCloudError](err)
+	return ok
+}
