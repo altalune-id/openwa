@@ -21,7 +21,7 @@ import (
 func principal(ctx context.Context) (session.Principal, error) {
 	p := session.PrincipalFrom(ctx)
 	usable := p.UserID != uuid.Nil
-	if p.Source == session.SourceAPIKey {
+	if p.PinnedToOrg() {
 		usable = p.ActiveOrgID != uuid.Nil
 	}
 	if !usable {
@@ -93,11 +93,11 @@ func projectInOrg(ctx context.Context, projects *project.Service, p session.Prin
 func searchOrgs(ctx context.Context, orgs orgLister, p session.Principal, find func(orgID uuid.UUID) (bool, error)) (session.Principal, error) {
 	if p.ActiveOrgID != uuid.Nil {
 		found, err := find(p.ActiveOrgID)
-		if found || err != nil || p.Source == session.SourceAPIKey {
+		if found || err != nil || p.PinnedToOrg() {
 			return p, err
 		}
 	}
-	if p.Source == session.SourceAPIKey {
+	if p.PinnedToOrg() {
 		return p, nil
 	}
 	memberships, err := orgs.List(ctx, p.UserID)
@@ -127,7 +127,7 @@ func scopeToOrg(ctx context.Context, orgs orgLister, orgQuery string) (context.C
 		return nil, session.Principal{}, err
 	}
 	q := strings.TrimSpace(orgQuery)
-	if q == "" && (p.ActiveOrgID != uuid.Nil || p.Source == session.SourceAPIKey) {
+	if q == "" && (p.ActiveOrgID != uuid.Nil || p.PinnedToOrg()) {
 		return tenant.Into(ctx, tenant.Context{OrgID: p.ActiveOrgID, UserID: p.UserID}), p, nil
 	}
 	candidates, err := targetOrgs(ctx, orgs, p)
@@ -147,7 +147,7 @@ func scopeToOrg(ctx context.Context, orgs orgLister, orgQuery string) (context.C
 
 // SECURITY: a key sees only its own org, whatever orgs its creator belongs to.
 func targetOrgs(ctx context.Context, orgs orgLister, p session.Principal) ([]*org.Org, error) {
-	if p.Source != session.SourceAPIKey {
+	if !p.PinnedToOrg() {
 		return orgs.List(ctx, p.UserID)
 	}
 	o, err := orgs.ByID(tenant.Into(ctx, tenant.Context{OrgID: p.ActiveOrgID}), p.ActiveOrgID)

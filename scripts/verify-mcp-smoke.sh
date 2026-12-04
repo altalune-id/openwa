@@ -68,7 +68,7 @@ ISSUER="http://127.0.0.1:${ISSUER_PORT}"
 BASE="http://127.0.0.1:${APP_PORT}"
 AUDIENCE="${BASE}/mcp"
 
-# mcp.enabled requires tokens.issuer; discovery is lazy and API keys carry the calls.
+# This smoke runs with tokens.issuer set; discovery is lazy and API keys carry the calls.
 mkdir -p "${tmpdir}/issuer/.well-known"
 cat >"${tmpdir}/issuer/.well-known/openid-configuration" <<JSON
 {"issuer":"${ISSUER}",
@@ -242,10 +242,10 @@ code=$(rpc "$tools_out" "$READ_KEY" '{"jsonrpc":"2.0","id":2,"method":"tools/lis
 
 names=$(jqx "$tools_out" '[.result.tools[].name] | sort | join(",")') \
     || fail "tools/list returned no tools array"
-[ "$names" = "chat_list,contact_list,device_get,device_list,device_logout,device_pair,group_join,group_list,member_list,message_list,message_send,project_list" ] \
-    || fail "tools/list published [${names}], want [chat_list,contact_list,device_get,device_list,device_logout,device_pair,group_join,group_list,member_list,message_list,message_send,project_list] — 12 tools"
+[ "$names" = "chat_list,contact_list,device_create,device_get,device_list,device_logout,device_pair,group_join,group_list,member_list,message_list,message_send,project_list" ] \
+    || fail "tools/list published [${names}], want [chat_list,contact_list,device_create,device_get,device_list,device_logout,device_pair,group_join,group_list,member_list,message_list,message_send,project_list] — 13 tools"
 
-for tool in chat_list contact_list device_get device_list device_logout device_pair group_join group_list member_list message_list message_send project_list; do
+for tool in chat_list contact_list device_create device_get device_list device_logout device_pair group_join group_list member_list message_list message_send project_list; do
     require_true "$tools_out" \
         ".result.tools[] | select(.name == \"${tool}\") | .description | type == \"string\" and length > 0" \
         "tool ${tool} carries no description — a host renders it unlabelled"
@@ -451,5 +451,5 @@ fi
 mkdir -p .cache
 cp "$servelog" .cache/verify-mcp.log 2>/dev/null || true
 
-echo "OK: initialize + 12 tools + ui://openwa/app (${bundle_size} bytes) + RFC 9728 challenge; shutdown in ${elapsed}s"
+echo "OK: initialize + 13 tools + ui://openwa/app (${bundle_size} bytes) + RFC 9728 challenge; shutdown in ${elapsed}s"
 exit 0

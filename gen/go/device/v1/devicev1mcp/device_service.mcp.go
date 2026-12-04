@@ -21,6 +21,9 @@ const DeviceListToolName = "device_list"
 // DeviceGetToolName is the MCP tool name for DeviceService.GetDevice.
 const DeviceGetToolName = "device_get"
 
+// DeviceCreateToolName is the MCP tool name for DeviceService.CreateDevice.
+const DeviceCreateToolName = "device_create"
+
 // DevicePairToolName is the MCP tool name for DeviceService.StartLink.
 const DevicePairToolName = "device_pair"
 
@@ -29,7 +32,7 @@ const DeviceLogoutToolName = "device_logout"
 
 // DeviceServiceToolNames returns every MCP tool name generated for DeviceService.
 func DeviceServiceToolNames() []string {
-	return []string{DeviceListToolName, DeviceGetToolName, DevicePairToolName, DeviceLogoutToolName}
+	return []string{DeviceListToolName, DeviceGetToolName, DeviceCreateToolName, DevicePairToolName, DeviceLogoutToolName}
 }
 
 // RegisterDeviceServiceTools registers every MCP-annotated DeviceService method on reg, against h and under the scope scopeFor resolves for each tool name.
@@ -37,7 +40,7 @@ func DeviceServiceToolNames() []string {
 func RegisterDeviceServiceTools(reg *mcp.Registry, h devicev1connect.DeviceServiceHandler, scopeFor func(string) string) {
 	reg.Register(mcp.ToolSpec{
 		Name:        DeviceListToolName,
-		Description: "List a project's WhatsApp devices with their connection state and phone number. Omit projectId to use the credential's active project; call project_list to discover the others.",
+		Description: "List a project's WhatsApp devices with their connection state and phone number. Omit projectId to use the credential's active project; call project_list to discover the others. Over stdio (openwa mcp) live is unknown and always false; read state.",
 		Scope:       scopeFor(DeviceListToolName),
 		Mutation:    false,
 		Destructive: false,
@@ -64,7 +67,7 @@ func RegisterDeviceServiceTools(reg *mcp.Registry, h devicev1connect.DeviceServi
 	}, h)
 	reg.Register(mcp.ToolSpec{
 		Name:        DeviceGetToolName,
-		Description: "Read one device: its state, phone number, inbound rules and, while a pairing attempt runs, the current QR code or pairing code.",
+		Description: "Read one device: its state, phone number, inbound rules and, while a pairing attempt runs, the current QR code or pairing code. Over stdio (openwa mcp) live is unknown and always false; read state.",
 		Scope:       scopeFor(DeviceGetToolName),
 		Mutation:    false,
 		Destructive: false,
@@ -84,6 +87,33 @@ func RegisterDeviceServiceTools(reg *mcp.Registry, h devicev1connect.DeviceServi
 			body, err := protojson.Marshal(resp.Msg)
 			if err != nil {
 				return nil, fmt.Errorf("mcp: %s: encode result: %w", DeviceGetToolName, err)
+			}
+			return json.RawMessage(body), nil
+		},
+	}, h)
+	reg.Register(mcp.ToolSpec{
+		Name:        DeviceCreateToolName,
+		Title:       "Create device",
+		Description: "Create a WhatsApp device in a project; pair it next with device_pair over HTTP or in the console. Omit projectId to use the credential's active project; call project_list to discover the others.",
+		Scope:       scopeFor(DeviceCreateToolName),
+		Mutation:    true,
+		Destructive: false,
+		InputSchema: json.RawMessage(`{"type":"object","properties":{"projectId":{"type":"string","description":"UUID of the project; omit to use the credential's active project"},"name":{"type":"string","description":"1 to 64 characters, unique in the project"}},"required":["name"],"additionalProperties":false}`),
+		Handler: func(ctx context.Context, input json.RawMessage) (json.RawMessage, error) {
+			if len(input) == 0 {
+				input = json.RawMessage(`{}`)
+			}
+			var req v1.CreateDeviceRequest
+			if err := (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(input, &req); err != nil {
+				return nil, mcp.NewInvalidArgumentsError(DeviceCreateToolName, err)
+			}
+			resp, err := h.CreateDevice(ctx, connect.NewRequest(&req))
+			if err != nil {
+				return nil, err
+			}
+			body, err := protojson.Marshal(resp.Msg)
+			if err != nil {
+				return nil, fmt.Errorf("mcp: %s: encode result: %w", DeviceCreateToolName, err)
 			}
 			return json.RawMessage(body), nil
 		},

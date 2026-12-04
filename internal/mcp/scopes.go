@@ -16,6 +16,7 @@ const (
 	ToolProjectList  = projectv1mcp.ProjectListToolName
 	ToolDeviceList   = devicev1mcp.DeviceListToolName
 	ToolDeviceGet    = devicev1mcp.DeviceGetToolName
+	ToolDeviceCreate = devicev1mcp.DeviceCreateToolName
 	ToolDevicePair   = devicev1mcp.DevicePairToolName
 	ToolDeviceLogout = devicev1mcp.DeviceLogoutToolName
 	ToolMessageSend  = messagev1mcp.MessageSendToolName
@@ -33,6 +34,7 @@ func ScopeTable() authn.ScopeTable {
 		ToolProjectList:  authn.ScopeProjectsRead,
 		ToolDeviceList:   authn.ScopeDevicesRead,
 		ToolDeviceGet:    authn.ScopeDevicesRead,
+		ToolDeviceCreate: authn.ScopeDevicesWrite,
 		ToolDevicePair:   authn.ScopeDevicesWrite,
 		ToolDeviceLogout: authn.ScopeDevicesWrite,
 		ToolMessageSend:  authn.ScopeMessagesWrite,

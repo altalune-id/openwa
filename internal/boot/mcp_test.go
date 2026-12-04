@@ -74,6 +74,7 @@ type mcpOpts struct {
 	enabled     bool
 	appsUI      bool
 	noRateLimit bool
+	noIssuer    bool
 }
 
 type mcpFixture struct {
@@ -105,6 +106,11 @@ func newMCPFixture(t *testing.T, opts mcpOpts) *mcpFixture {
 	cfg.Tokens = tokens.Config{Issuer: issuer.url, Audience: controlAudience, Introspection: introspection}
 	cfg.MCP = config.MCPConfig{Enabled: opts.enabled, AppsUI: opts.appsUI, Audience: mcpAudience, Introspection: introspection}
 	cfg.RateLimit.Enabled = !opts.noRateLimit
+	if opts.noIssuer {
+		cfg.Mode = config.ModeSelfhosted
+		cfg.Tokens = tokens.Config{}
+		cfg.MCP.Introspection = tokens.IntrospectionConfig{}
+	}
 
 	capture := &captureLog{}
 	srv, err := boot.BootServer(context.Background(), cfg, boot.WithLogger(slog.New(capture)), boot.WithOIDCHTTPClient(issuer.idp.Client()),
@@ -121,12 +127,18 @@ func newMCPFixture(t *testing.T, opts mcpOpts) *mcpFixture {
 	requireOnboarded(t, srv)
 
 	ctx := context.Background()
-	owner, err := srv.Users.EnsureFromOIDC(ctx, user.Claims{
-		Issuer: issuer.url, Subject: tokenSubject, Email: tokenEmail, EmailVerified: true, Name: "MCP Agent",
-	})
-	require.NoError(t, err)
-	o, err := srv.Orgs.Create(ctx, org.CreateRequest{Slug: "mcp-org", Name: "MCP Org", OwnerID: owner.ID})
-	require.NoError(t, err)
+	owner, o := seedUser, (*org.Org)(nil)
+	if opts.noIssuer {
+		o, err = srv.Orgs.BootstrapSingleton(ctx, "mcp-org", "MCP Org", seedUser.ID)
+		require.NoError(t, err)
+	} else {
+		owner, err = srv.Users.EnsureFromOIDC(ctx, user.Claims{
+			Issuer: issuer.url, Subject: tokenSubject, Email: tokenEmail, EmailVerified: true, Name: "MCP Agent",
+		})
+		require.NoError(t, err)
+		o, err = srv.Orgs.Create(ctx, org.CreateRequest{Slug: "mcp-org", Name: "MCP Org", OwnerID: owner.ID})
+		require.NoError(t, err)
+	}
 
 	orgCtx := tenant.Into(ctx, tenant.Context{OrgID: o.ID, UserID: owner.ID})
 	p, err := srv.Projects.Create(orgCtx, o.ID, "mcp-project", "MCP Project")
@@ -563,6 +575,7 @@ func mcpToolsCarryAScopeAndTheSharedInstances(t *testing.T, f *mcpFixture) {
 		"member_list":   f.srv.API.MemberSvc,
 		"device_list":   f.srv.API.DeviceSvc,
 		"device_get":    f.srv.API.DeviceSvc,
+		"device_create": f.srv.API.DeviceSvc,
 		"device_pair":   f.srv.API.DeviceSvc,
 		"device_logout": f.srv.API.DeviceSvc,
 		"message_send":  f.srv.API.MessageSvc,
@@ -604,6 +617,7 @@ func mcpToolsShareTheConnectHandlerInstance(t *testing.T, f *mcpFixture) {
 		{mcpinternal.ToolMemberList, f.srv.API.MemberSvc},
 		{mcpinternal.ToolDeviceList, f.srv.API.DeviceSvc},
 		{mcpinternal.ToolDeviceGet, f.srv.API.DeviceSvc},
+		{mcpinternal.ToolDeviceCreate, f.srv.API.DeviceSvc},
 		{mcpinternal.ToolDevicePair, f.srv.API.DeviceSvc},
 		{mcpinternal.ToolDeviceLogout, f.srv.API.DeviceSvc},
 		{mcpinternal.ToolMessageSend, f.srv.API.MessageSvc},
@@ -652,7 +666,7 @@ func mcpPublishesMemberAndProjectTools(t *testing.T, f *mcpFixture) {
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	require.Equal(t, []string{"chat_list", "contact_list", "device_get", "device_list", "device_logout", "device_pair", "group_join", "group_list", "member_list", "message_list", "message_send", "project_list"}, names)
+	require.Equal(t, []string{"chat_list", "contact_list", "device_create", "device_get", "device_list", "device_logout", "device_pair", "group_join", "group_list", "member_list", "message_list", "message_send", "project_list"}, names)
 }
 
 // TestMCP_SharedFixture runs the MCP checks that change no state another check reads, on one booted fixture.

@@ -56,3 +56,46 @@ func TestPrincipal_Reach(t *testing.T) {
 		})
 	}
 }
+
+func TestPrincipal_PinnedToOrg(t *testing.T) {
+	org := uuid.New()
+	tests := []struct {
+		p    Principal
+		want bool
+	}{
+		{Principal{Source: SourceAPIKey}, true},
+		{System(org, uuid.Nil, nil), true},
+		{Principal{Source: SourceOIDC}, false},
+		{Principal{Source: SourceToken}, false},
+		{Principal{Source: SourceLocal}, false},
+		{Principal{Source: SourceGenesis}, false},
+	}
+	for _, tt := range tests {
+		if got := tt.p.PinnedToOrg(); got != tt.want {
+			t.Fatalf("%s: PinnedToOrg = %v, want %v", tt.p.Source, got, tt.want)
+		}
+	}
+}
+
+func TestSystem_IsPinnedAndHoldsNoIdentity(t *testing.T) {
+	org, proj := uuid.New(), uuid.New()
+	scopes := []string{"a:read"}
+	p := System(org, proj, scopes)
+	scopes[0] = "mutated"
+
+	if p.Source != SourceSystem || p.Name != "stdio" || !p.AllProjects {
+		t.Fatalf("System = %+v", p)
+	}
+	if p.ActiveOrgID != org || p.ActiveProjectID != proj {
+		t.Fatalf("System pinned to %s/%s, want %s/%s", p.ActiveOrgID, p.ActiveProjectID, org, proj)
+	}
+	if p.UserID != uuid.Nil || p.KeyID != uuid.Nil || p.IsAdmin {
+		t.Fatalf("System carries an identity: %+v", p)
+	}
+	if p.Scopes[0] != "a:read" {
+		t.Fatal("System aliases the caller's scope slice")
+	}
+	if !p.ReachesProject(org, uuid.New()) || p.ReachesProject(uuid.New(), proj) {
+		t.Fatal("System must reach every project of its org and none of another")
+	}
+}

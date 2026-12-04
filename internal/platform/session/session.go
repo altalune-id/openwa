@@ -3,6 +3,7 @@ package session
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,6 +17,7 @@ const (
 	SourceToken   Source = "token"
 	SourceLocal   Source = "local"
 	SourceAPIKey  Source = "apikey"
+	SourceSystem  Source = "system"
 )
 
 type Principal struct {
@@ -50,6 +52,23 @@ type Principal struct {
 	IssuedAt        time.Time
 	// Support is the staff member's open support visit, kept with the session. SECURITY: never proof of staff status; every request checks staff again.
 	Support *Support `json:",omitempty"`
+}
+
+// System is the Principal of `openwa mcp` over stdio, pinned to orgID and holding scopes. SECURITY: only boot's stdio entry may call it.
+func System(orgID, projectID uuid.UUID, scopes []string) Principal {
+	return Principal{
+		Source:          SourceSystem,
+		Name:            "stdio",
+		ActiveOrgID:     orgID,
+		ActiveProjectID: projectID,
+		AllProjects:     true,
+		Scopes:          slices.Clone(scopes),
+	}
+}
+
+// PinnedToOrg reports whether p's ActiveOrgID is its grant, as for an API key or the system principal, so it is checked and never moved.
+func (p Principal) PinnedToOrg() bool {
+	return p.Source == SourceAPIKey || p.Source == SourceSystem
 }
 
 // SupportTTL is how long a support visit lasts before it ends or is renewed.

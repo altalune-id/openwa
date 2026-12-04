@@ -56,6 +56,57 @@ func TestRecord_RedactsDetailAndNamesTheActor(t *testing.T) {
 	require.Equal(t, "a@b.co", entries[0].ActorEmail)
 }
 
+func TestAudit_StdioActor(t *testing.T) {
+	rec, uow := newRecorder(t)
+	orgID := uuid.New()
+	for action, p := range map[string]session.Principal{
+		"device.created": session.System(orgID, uuid.Nil, nil),
+		"device.reaped":  {},
+	} {
+		require.NoError(t, uow(session.PrincipalInto(scoped(orgID), p), func(ctx context.Context) error {
+			return rec.Record(ctx, audit.Event{Action: action})
+		}))
+	}
+	entries, err := rec.List(scoped(orgID), audit.Filter{})
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+	got := map[string]audit.Entry{}
+	for _, e := range entries {
+		got[e.Action] = e
+	}
+	require.Equal(t, audit.ActorSystem, got["device.created"].ActorKind)
+	require.Equal(t, map[string]string{"actor": "stdio"}, got["device.created"].Detail)
+	require.Equal(t, audit.ActorSystem, got["device.reaped"].ActorKind)
+	require.Empty(t, got["device.reaped"].Detail, "a background job names no actor")
+}
+
+func TestAudit_CallerCannotSupplyActor(t *testing.T) {
+	rec, uow := newRecorder(t)
+	orgID := uuid.New()
+	require.NoError(t, uow(session.PrincipalInto(scoped(orgID), session.Principal{UserID: uuid.New()}), func(ctx context.Context) error {
+		return rec.Record(ctx, audit.Event{Action: "device.created", Detail: map[string]string{"actor": "x", "name": "d"}})
+	}))
+	entries, err := rec.List(scoped(orgID), audit.Filter{})
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, map[string]string{"name": "d"}, entries[0].Detail)
+}
+
+func TestAudit_StdioActorOnlyWhenTheKindIsSystem(t *testing.T) {
+	rec, uow := newRecorder(t)
+	orgID, userID := uuid.New(), uuid.New()
+	p := session.System(orgID, uuid.Nil, nil)
+	p.UserID = userID
+	require.NoError(t, uow(session.PrincipalInto(scoped(orgID), p), func(ctx context.Context) error {
+		return rec.Record(ctx, audit.Event{Action: "device.created"})
+	}))
+	entries, err := rec.List(scoped(orgID), audit.Filter{})
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, audit.ActorUser, entries[0].ActorKind)
+	require.Empty(t, entries[0].Detail, "actor=stdio names only a system entry")
+}
+
 func TestList_OwnOrgOnlyNewestFirst(t *testing.T) {
 	rec, uow := newRecorder(t)
 	own, other := uuid.New(), uuid.New()
