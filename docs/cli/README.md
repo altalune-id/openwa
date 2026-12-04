@@ -20,16 +20,18 @@ is a procedure, not a contract: [`howto/cli-command.md`](../howto/cli-command.md
 
 R11: the CLI owns no verbs. What a command calls decides which credential it needs.
 
-| Reaches                                    | Commands                                                                                                  | Credential                  |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------- | --------------------------- |
-| in-process services (`ServerBootFn`)       | `init`, `serve`, `migrate`, `scheduler`, `admin limits`, `org`, `project`, `invite`, `auth login` (local) | local profile, or DB        |
-| control plane S2, Connect (`ClientBootFn`) | `device`, `send`, `chat`, `message`, `contact`, `group`, `auth whoami`, `auth login --url` (its `Whoami`) | profile token, or `--token` |
-| Othra, OAuth 2.0                           | `auth login --url` (RFC 8252 loopback), `auth logout` (RFC 7009), refreshes                               | native public client, PKCE  |
-| nothing but `config.Load`                  | `version`, `healthz`, `completion`                                                                        | none                        |
+| Reaches                                    | Commands                                                                                                         | Credential                  |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| in-process services (`ServerBootFn`)       | `init`, `serve`, `mcp`, `migrate`, `scheduler`, `admin limits`, `org`, `project`, `invite`, `auth login` (local) | local profile, or DB        |
+| control plane S2, Connect (`ClientBootFn`) | `device`, `send`, `chat`, `message`, `contact`, `group`, `auth whoami`, `auth login --url` (its `Whoami`)        | profile token, or `--token` |
+| Othra, OAuth 2.0                           | `auth login --url` (RFC 8252 loopback), `auth logout` (RFC 7009), refreshes                                      | native public client, PKCE  |
+| nothing but `config.Load`                  | `version`, `healthz`, `completion`                                                                               | none                        |
 
 `org`, `project` and `invite` act as the local profile's principal and fail with exit `2` without
 one; they refuse `--url`, `--token` and `--token-file`. The device and messaging commands fail with
-exit `2` without a remote profile or `--token`. Profiles and precedence: [`resolution`](resolution.md).
+exit `2` without a remote profile or `--token`. `mcp` needs no profile: holding the DB config is
+its credential, and it acts as the org's system principal ([`mcp`](../mcp/README.md#stdio)).
+Profiles and precedence: [`resolution`](resolution.md).
 
 ## Command tree
 
@@ -37,7 +39,7 @@ Args, flags and what each command prints: [`commands`](commands.md).
 
 ```
 openwa
-├─ Runtime   init · serve · migrate {up,status,down-to} · scheduler {list,run} · admin limits {list,set,unset}
+├─ Runtime   init · serve · mcp · migrate {up,status,down-to} · scheduler {list,run} · admin limits {list,set,unset}
 ├─ Auth      auth {login,logout,whoami}
 ├─ Tenancy   org {list,create} · project {list,create} · invite {list,send,revoke}
 ├─ Domain    device {list,get,create,pair,logout,delete}                    control plane S2

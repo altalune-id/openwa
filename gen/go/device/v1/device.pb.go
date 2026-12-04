@@ -1576,14 +1576,15 @@ const file_device_v1_device_proto_rawDesc = "" +
 	"\n" +
 	"project_id\x18\x02 \x01(\tR\tprojectId\"-\n" +
 	"\x0eUnlinkResponse\x12\x1b\n" +
-	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId2\xb6\f\n" +
-	"\rDeviceService\x12\x99\x02\n" +
-	"\vListDevices\x12\x1d.device.v1.ListDevicesRequest\x1a\x1e.device.v1.ListDevicesResponse\"\xca\x01\xca\xf3\x18\xc5\x01\n" +
-	"\vdevice_list\x12\xb0\x01List a project's WhatsApp devices with their connection state and phone number. Omit projectId to use the credential's active project; call project_list to discover the others.*\x03app\x12\xe5\x01\n" +
-	"\tGetDevice\x12\x1b.device.v1.GetDeviceRequest\x1a\x1c.device.v1.GetDeviceResponse\"\x9c\x01\xca\xf3\x18\x97\x01\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId2\xb7\x0f\n" +
+	"\rDeviceService\x12\xdf\x02\n" +
+	"\vListDevices\x12\x1d.device.v1.ListDevicesRequest\x1a\x1e.device.v1.ListDevicesResponse\"\x90\x02\xca\xf3\x18\x8b\x02\n" +
+	"\vdevice_list\x12\xf6\x01List a project's WhatsApp devices with their connection state and phone number. Omit projectId to use the credential's active project; call project_list to discover the others. Over stdio (openwa mcp) live is unknown and always false; read state.*\x03app\x12\xac\x02\n" +
+	"\tGetDevice\x12\x1b.device.v1.GetDeviceRequest\x1a\x1c.device.v1.GetDeviceResponse\"\xe3\x01\xca\xf3\x18\xde\x01\n" +
 	"\n" +
-	"device_get\x12\x7fRead one device: its state, phone number, inbound rules and, while a pairing attempt runs, the current QR code or pairing code.\x1a\bdeviceId\x12O\n" +
-	"\fCreateDevice\x12\x1e.device.v1.CreateDeviceRequest\x1a\x1f.device.v1.CreateDeviceResponse\x12O\n" +
+	"device_get\x12\xc5\x01Read one device: its state, phone number, inbound rules and, while a pairing attempt runs, the current QR code or pairing code. Over stdio (openwa mcp) live is unknown and always false; read state.\x1a\bdeviceId\x12\xc2\x02\n" +
+	"\fCreateDevice\x12\x1e.device.v1.CreateDeviceRequest\x1a\x1f.device.v1.CreateDeviceResponse\"\xf0\x01\xca\xf3\x18\xeb\x01\n" +
+	"\rdevice_create\x12\xc2\x01Create a WhatsApp device in a project; pair it next with device_pair over HTTP or in the console. Omit projectId to use the credential's active project; call project_list to discover the others.\x1a\x04name \x01:\rCreate device\x12O\n" +
 	"\fUpdateDevice\x12\x1e.device.v1.UpdateDeviceRequest\x1a\x1f.device.v1.UpdateDeviceResponse\x12O\n" +
 	"\fDeleteDevice\x12\x1e.device.v1.DeleteDeviceRequest\x1a\x1f.device.v1.DeleteDeviceResponse\x12\x95\x03\n" +
 	"\tStartLink\x12\x1b.device.v1.StartLinkRequest\x1a\x1c.device.v1.StartLinkResponse\"\xcc\x02\xca\xf3\x18\xc7\x02\n" +

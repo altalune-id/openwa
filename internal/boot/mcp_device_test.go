@@ -51,6 +51,33 @@ func mcpDeviceToolsCarryTheirAnnotationsAndUI(t *testing.T, f *mcpFixture) {
 	require.Equal(t, false, pair["destructiveHint"])
 }
 
+func TestMCP_DeviceCreate(t *testing.T) {
+	f := newMCPFixture(t, mcpOpts{enabled: true})
+
+	rec := f.call(t, f.deviceKey, listToolsBody())
+	require.Equal(t, 200, rec.Code)
+	create := toolsByName(t, rec.Body.Bytes())["device_create"]
+	require.NotNil(t, create, "device_create is not published")
+	annotations := create["annotations"].(map[string]any)
+	require.Equal(t, false, annotations["readOnlyHint"])
+	require.Equal(t, false, annotations["destructiveHint"])
+	require.Contains(t, create["description"], "projectId")
+	require.Contains(t, create["description"], "active project")
+
+	rec = f.call(t, f.deviceKey, callToolBody("device_create", map[string]any{"name": "Front desk"}))
+	require.Equal(t, 200, rec.Code)
+	require.NotContains(t, rec.Body.String(), `"isError":true`, rec.Body.String())
+	pid, err := uuid.Parse(f.projectID)
+	require.NoError(t, err)
+	devices, err := f.srv.Devices.List(tenant.WithProject(f.orgCtx, pid))
+	require.NoError(t, err)
+	require.Len(t, devices, 1)
+	require.Equal(t, "Front desk", devices[0].Device.Name)
+
+	rec = f.call(t, f.readKey, callToolBody("device_create", map[string]any{"name": "Back office"}))
+	require.True(t, scopeDeniedFor(t, rec, authn.ScopeDevicesWrite), "body=%s", rec.Body.String())
+}
+
 func mcpDeviceListIsScopeChecked(t *testing.T, f *mcpFixture) {
 	rec := f.call(t, f.deviceKey, callToolBody("device_list", map[string]any{}))
 	require.Equal(t, 200, rec.Code)

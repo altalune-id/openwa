@@ -96,7 +96,12 @@ func (r *Recorder) Record(ctx context.Context, e Event) error {
 	if _, ok := db.CurrentTx(ctx); !ok {
 		return &NoUnitOfWorkError{Action: e.Action}
 	}
-	kind, actorID, email := actorOf(ctx, session.PrincipalFrom(ctx), tc)
+	p := session.PrincipalFrom(ctx)
+	kind, actorID, email := actorOf(ctx, p, tc)
+	detail := Redact(e.Detail)
+	if kind == ActorSystem && p.Source == session.SourceSystem {
+		detail["actor"] = "stdio"
+	}
 	entry := Entry{
 		ID:         uuid.New(),
 		OrgID:      tc.OrgID,
@@ -109,7 +114,7 @@ func (r *Recorder) Record(ctx context.Context, e Event) error {
 		TargetID:   e.TargetID,
 		Reason:     e.Reason,
 		RequestID:  reqid.FromContext(ctx),
-		Detail:     Redact(e.Detail),
+		Detail:     detail,
 		OccurredAt: r.now().UTC(),
 	}
 	if err := r.store.insert(ctx, entry); err != nil {

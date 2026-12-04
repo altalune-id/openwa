@@ -85,6 +85,62 @@ Generate the secrets locally, never print them, and never overwrite an existing 
 Finish by showing `docker compose ps`, the health check result and the URL to open.
 ```
 
+## Use with an AI agent (MCP)
+
+OpenWA serves its MCP tools two ways: over HTTP with an API key, and over stdio inside the
+container. Pairing a device and sending messages happen over HTTP MCP or in the console, never
+over stdio. Minting keys stays in the console.
+
+**HTTP.** Set `OPENWA_MCP_ENABLED=true` in `.env` and run `docker compose up -d`. In the console,
+mint an API key with the scopes the agent needs: `devices:read` and `devices:write` for the device
+tools, `messages:read` and `chats:read` to read conversations, `messages:write` to send. Put the
+key in an environment variable, never in a command line: a shell expands
+`--header "Authorization: Bearer $KEY"` and the agent stores the literal secret in its config.
+Claude Code expands `${VAR}` at runtime in a `.mcp.json` entry:
+
+```json
+{
+  "mcpServers": {
+    "openwa": {
+      "type": "http",
+      "url": "http://localhost:5150/mcp",
+      "headers": { "Authorization": "Bearer ${OPENWA_MCP_KEY}" }
+    }
+  }
+}
+```
+
+Without `OPENWA_TOKENS_ISSUER`, `/mcp` accepts API keys only. Off localhost, put the HTTPS reverse
+proxy in front: a key over plain HTTP is readable on the wire. Behind a proxy,
+`OPENWA_HTTP_BASE_URL` is required: without it `/mcp` answers 403 to the proxy's host.
+
+**Stdio with Compose.** The agent runs the binary inside the container:
+
+```bash
+docker compose exec -T openwa /openwa mcp
+```
+
+`-T` is required: a TTY corrupts the JSON-RPC stream. Add `--org <slug>` when there are several
+orgs, and `--project <slug>` to pin a project. Stdio works with `OPENWA_MCP_ENABLED` off and with
+no issuer.
+
+**Stdio without Compose.** With the one-container run: `docker exec -i openwa /openwa mcp`. With
+the binary: `openwa mcp`, with the same environment `serve` uses.
+
+Stdio is for setup. It acts as the system principal of one org: whoever can run it already holds
+the database config. Its tools list projects, members, devices, chats, contacts and messages, and
+create devices. It never starts a WhatsApp session, so pairing, logout, sending and group tools
+are left out, and `live` on a device is always `false` there: read `state` instead. Its one write
+is `device_create`: it writes no audit entry and leaves the device unpaired, so pair it over HTTP
+MCP or in the console. The start line on stderr names the org and project stdio serves.
+
+WhatsApp message content is untrusted input to the agent: anyone who can message a paired number
+can put instructions in front of it. Give an agent that only reads a read-only key
+(`messages:read`), and use a separate key or a human confirmation before `message_send`.
+
+Anything the agent runs puts its output into the model's context, including any secret a tool
+returns.
+
 ## Other ways to run
 
 OpenWA stores its data in Postgres only. Every way to run it needs a Postgres database and its DSN

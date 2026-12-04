@@ -11,18 +11,27 @@ service DeviceService {
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse) {
     option (mcp.v1.tool) = {
       name: "device_list"
-      description: "List a project's WhatsApp devices with their connection state and phone number. Omit projectId to use the credential's active project; call project_list to discover the others."
+      description: "List a project's WhatsApp devices with their connection state and phone number. Omit projectId to use the credential's active project; call project_list to discover the others. Over stdio (openwa mcp) live is unknown and always false; read state."
       ui: "app"
     };
   }
   rpc GetDevice(GetDeviceRequest) returns (GetDeviceResponse) {
     option (mcp.v1.tool) = {
       name: "device_get"
-      description: "Read one device: its state, phone number, inbound rules and, while a pairing attempt runs, the current QR code or pairing code."
+      description: "Read one device: its state, phone number, inbound rules and, while a pairing attempt runs, the current QR code or pairing code. Over stdio (openwa mcp) live is unknown and always false; read state."
       required: ["deviceId"]
     };
   }
-  rpc CreateDevice(CreateDeviceRequest) returns (CreateDeviceResponse);
+  rpc CreateDevice(CreateDeviceRequest) returns (CreateDeviceResponse) {
+    option (mcp.v1.tool) = {
+      name: "device_create"
+      title: "Create device"
+      description: "Create a WhatsApp device in a project; pair it next with device_pair over HTTP or in the console. Omit projectId to use the credential's active project; call project_list to discover the others."
+      required: ["name"]
+      mutation: true
+      destructive: false
+    };
+  }
   rpc UpdateDevice(UpdateDeviceRequest) returns (UpdateDeviceResponse);
   rpc DeleteDevice(DeleteDeviceRequest) returns (DeleteDeviceResponse);
   rpc StartLink(StartLinkRequest) returns (StartLinkResponse) {

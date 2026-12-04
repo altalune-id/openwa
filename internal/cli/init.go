@@ -11,8 +11,12 @@ import (
 
 	"altalune.id/openwa/internal/onboard"
 	"altalune.id/openwa/internal/platform/config"
+	"altalune.id/openwa/internal/platform/tenant"
+	"altalune.id/openwa/internal/project"
 	"altalune.id/openwa/internal/user"
 )
+
+const defaultProjectName = "Default Project"
 
 func newInitCmd(bootServer ServerBootFn) *cobra.Command {
 	var (
@@ -61,6 +65,16 @@ func newInitCmd(bootServer ServerBootFn) *cobra.Command {
 				name = email
 			}
 
+			projectSlug = strings.TrimSpace(projectSlug)
+			if projectSlug != "" {
+				if cfg.Mode != config.ModeSelfhosted {
+					return &ProjectSlugInCloudError{}
+				}
+				if err := project.ValidateSlug(projectSlug); err != nil {
+					return err
+				}
+			}
+
 			u, err := srv.Users.Create(cmd.Context(), user.CreateRequest{
 				Email:  email,
 				Name:   name,
@@ -80,6 +94,13 @@ func newInitCmd(bootServer ServerBootFn) *cobra.Command {
 					return err
 				}
 				orgSlug = o.Slug
+				if projectSlug != "" {
+					p, err := srv.Projects.BootstrapSystem(tenant.Into(cmd.Context(), tenant.Context{OrgID: o.ID, UserID: u.ID}), o.ID, projectSlug, defaultProjectName)
+					if err != nil {
+						return err
+					}
+					projectSlug = p.Slug
+				}
 			}
 
 			if _, err := srv.Onboards.Complete(cmd.Context(), u.ID, onboard.MethodCLIInit); err != nil {
