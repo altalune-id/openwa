@@ -55,8 +55,8 @@ describe("GatewayStory", () => {
     expect(app).toContain("Authorization: Bearer");
     expect(app).toContain(copy.sent.text);
     const hook = w.find("[data-card=webhook]").text();
-    expect(hook).toContain("X-Openwa-Event-Type: message.received");
-    expect(hook).toContain("X-Openwa-Signature: v1=");
+    expect(hook).toContain("X-Gopenwa-Event-Type: message.received");
+    expect(hook).toContain("X-Gopenwa-Signature: v1=");
     expect(w.find('[data-step="lit"]').text()).toContain(copy.reply.text);
   });
 

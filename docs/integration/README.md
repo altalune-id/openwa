@@ -262,8 +262,8 @@ Create an endpoint in the console: open the project, **Webhooks**, **New endpoin
 `https://` URL and pick the events. The signing secret (`whsec_…`) is shown once.
 
 Every delivery is a JSON envelope `{id, type, api_version, created_at, tenant, data}` with the
-headers `X-Openwa-Event-Id`, `X-Openwa-Event-Type`, `X-Openwa-Delivery-Id`,
-`X-Openwa-Timestamp` and `X-Openwa-Signature`.
+headers `X-Gopenwa-Event-Id`, `X-Gopenwa-Event-Type`, `X-Gopenwa-Delivery-Id`,
+`X-Gopenwa-Timestamp` and `X-Gopenwa-Signature`.
 
 Verify every delivery before you trust it. The signature is
 `v1=` + hex `HMAC-SHA256(secret, timestamp + "." + raw_body)`, with the secret string taken
@@ -271,7 +271,7 @@ as-is, `whsec_` included:
 
 ```go
 func Verify(secret string, h http.Header, body []byte, now time.Time) bool {
-	ts := h.Get("X-Openwa-Timestamp")
+	ts := h.Get("X-Gopenwa-Timestamp")
 	sec, err := strconv.ParseInt(ts, 10, 64)
 	if err != nil {
 		return false
@@ -283,7 +283,7 @@ func Verify(secret string, h http.Header, body []byte, now time.Time) bool {
 	mac.Write([]byte(ts + "."))
 	mac.Write(body)
 	want := []byte("v1=" + hex.EncodeToString(mac.Sum(nil)))
-	for _, got := range strings.Fields(h.Get("X-Openwa-Signature")) {
+	for _, got := range strings.Fields(h.Get("X-Gopenwa-Signature")) {
 		if hmac.Equal([]byte(got), want) {
 			return true
 		}
@@ -303,13 +303,13 @@ export function verifyWebhook(secret, headers, rawBody, nowMs = Date.now()) {
   if (!Buffer.isBuffer(rawBody)) {
     return false;
   }
-  const ts = headers["x-openwa-timestamp"] ?? "";
+  const ts = headers["x-gopenwa-timestamp"] ?? "";
   if (!/^\d+$/.test(ts) || Math.abs(nowMs / 1000 - Number(ts)) > TOLERANCE_SECONDS) {
     return false;
   }
   const mac = crypto.createHmac("sha256", secret).update(`${ts}.`).update(rawBody);
   const want = Buffer.from(`v1=${mac.digest("hex")}`);
-  return (headers["x-openwa-signature"] ?? "").split(" ").some((sig) => {
+  return (headers["x-gopenwa-signature"] ?? "").split(" ").some((sig) => {
     const got = Buffer.from(sig);
     return got.length === want.length && crypto.timingSafeEqual(got, want);
   });
@@ -321,8 +321,8 @@ app.post("/webhooks", express.raw({ type: "application/json" }), (req, res) => {
   if (!verifyWebhook(process.env.OPENWA_WEBHOOK_SECRET, req.headers, req.body)) {
     return res.sendStatus(401);
   }
-  const deliveryId = req.headers["x-openwa-delivery-id"];
-  console.log("webhook", req.headers["x-openwa-event-type"], deliveryId);
+  const deliveryId = req.headers["x-gopenwa-delivery-id"];
+  console.log("webhook", req.headers["x-gopenwa-event-type"], deliveryId);
   // TODO: skip deliveryId if already processed, then queue req.body for your worker.
   return res.sendStatus(204);
 });
@@ -345,7 +345,7 @@ app = Flask(__name__)
 
 
 def verify_webhook(secret, headers, body, now=None):
-    ts = headers.get("X-Openwa-Timestamp", "")
+    ts = headers.get("X-Gopenwa-Timestamp", "")
     if not re.fullmatch(r"[0-9]+", ts):
         return False
     now = time.time() if now is None else now
@@ -355,7 +355,7 @@ def verify_webhook(secret, headers, body, now=None):
     want = ("v1=" + mac.hexdigest()).encode("ascii")
     return any(
         hmac.compare_digest(sig.encode("utf-8"), want)
-        for sig in headers.get("X-Openwa-Signature", "").split()
+        for sig in headers.get("X-Gopenwa-Signature", "").split()
     )
 
 
@@ -363,8 +363,8 @@ def verify_webhook(secret, headers, body, now=None):
 def receive_webhook():
     if not verify_webhook(os.environ["OPENWA_WEBHOOK_SECRET"], request.headers, request.get_data()):
         abort(401)
-    delivery_id = request.headers.get("X-Openwa-Delivery-Id")
-    app.logger.info("webhook %s %s", request.headers.get("X-Openwa-Event-Type"), delivery_id)
+    delivery_id = request.headers.get("X-Gopenwa-Delivery-Id")
+    app.logger.info("webhook %s %s", request.headers.get("X-Gopenwa-Event-Type"), delivery_id)
     # TODO: skip delivery_id if already processed, then queue the body for your worker.
     return "", 204
 
@@ -376,7 +376,7 @@ if __name__ == "__main__":
 During a secret rotation the header carries two signatures; accept either.
 
 Delivery is **at least once**. The same delivery can arrive twice, so dedupe on
-`X-Openwa-Delivery-Id`. Answer `2xx` within 10 seconds and do the work afterwards; anything
+`X-Gopenwa-Delivery-Id`. Answer `2xx` within 10 seconds and do the work afterwards; anything
 else (a timeout, a `3xx`, a `5xx`) counts as a failed attempt; a delivery gets 8 attempts in all, over about 28 hours, with growing waits.
 Deliveries are written in the same database transaction as the change they describe (an
 outbox), so an event is never lost and never sent for a change that rolled back. No order is

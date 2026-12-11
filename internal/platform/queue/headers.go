@@ -14,18 +14,18 @@ import (
 
 const (
 	headerMsgID            = jetstream.MsgIDHeader
-	headerJob              = "Openwa-Job"
-	headerJobVersion       = "Openwa-Job-Version"
-	headerBroadcast        = "Openwa-Broadcast"
-	headerBroadcastVersion = "Openwa-Broadcast-Version"
-	headerCreatedAt        = "Openwa-Created-At"
-	headerOrgID            = "Openwa-Org-Id"
-	headerProjectID        = "Openwa-Project-Id"
-	headerUserID           = "Openwa-User-Id"
-	headerDlqReason        = "Openwa-Dlq-Reason"
-	headerDlqError         = "Openwa-Dlq-Error"
-	headerDlqAttempts      = "Openwa-Dlq-Attempts"
-	headerDlqStreamSeq     = "Openwa-Dlq-Stream-Seq"
+	headerJob              = "Gopenwa-Job"
+	headerJobVersion       = "Gopenwa-Job-Version"
+	headerBroadcast        = "Gopenwa-Broadcast"
+	headerBroadcastVersion = "Gopenwa-Broadcast-Version"
+	headerCreatedAt        = "Gopenwa-Created-At"
+	headerOrgID            = "Gopenwa-Org-Id"
+	headerProjectID        = "Gopenwa-Project-Id"
+	headerUserID           = "Gopenwa-User-Id"
+	headerDlqReason        = "Gopenwa-Dlq-Reason"
+	headerDlqError         = "Gopenwa-Dlq-Error"
+	headerDlqAttempts      = "Gopenwa-Dlq-Attempts"
+	headerDlqStreamSeq     = "Gopenwa-Dlq-Stream-Seq"
 )
 
 type natsCarrier nats.Header

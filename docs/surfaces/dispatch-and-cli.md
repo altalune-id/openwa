@@ -31,9 +31,9 @@ Unix seconds — the same string sent in the header, so a verifier recomputes fr
 received. Signature is lowercase hex. Grammar, pinned:
 
 ```
-X-Openwa-Timestamp: 1758153600
-X-Openwa-Signature: v1=<hex>
-X-Openwa-Signature: v1=<hex-primary> v1=<hex-secondary>   # during rotation only
+X-Gopenwa-Timestamp: 1758153600
+X-Gopenwa-Signature: v1=<hex>
+X-Gopenwa-Signature: v1=<hex-primary> v1=<hex-secondary>   # during rotation only
 ```
 
 Space-separated, **primary first**; a verifier accepts the delivery if any listed signature
@@ -55,7 +55,7 @@ fan-out is the same `tenant.Enumerator` the scheduler uses
 ([`request scope`](../multitenancy/request-scope.md)). The sender is `internal/webhook`: boot
 always registers the worker with `webhook.NewDeliverer`. `UNIQUE (org_id, event_id, target)`
 makes a repeat enqueue a no-op; tenants treat deliveries as idempotent and dedupe on the
-delivery id (`X-Openwa-Delivery-Id`). Receiver contract — envelope, headers, retry schedule:
+delivery id (`X-Gopenwa-Delivery-Id`). Receiver contract — envelope, headers, retry schedule:
 [`webhooks`](../webhooks/README.md). Adding an event: [`howto/webhook-out.md`](../howto/webhook-out.md).
 
 ### R11 — the CLI is a client, not a plane

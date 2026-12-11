@@ -121,7 +121,7 @@ func main() {
 			http.Error(w, "bad signature", http.StatusUnauthorized)
 			return
 		}
-		delivery := r.Header.Get("X-Openwa-Delivery-Id")
+		delivery := r.Header.Get("X-Gopenwa-Delivery-Id")
 		if _, dup := seen.Load(delivery); dup {
 			w.WriteHeader(http.StatusOK)
 			return
@@ -150,7 +150,7 @@ type matchedJob struct {
 }
 
 func verify(secret string, h http.Header, body []byte, now time.Time) bool {
-	ts := h.Get("X-Openwa-Timestamp")
+	ts := h.Get("X-Gopenwa-Timestamp")
 	sec, err := strconv.ParseInt(ts, 10, 64)
 	if err != nil {
 		return false
@@ -162,7 +162,7 @@ func verify(secret string, h http.Header, body []byte, now time.Time) bool {
 	mac.Write([]byte(ts + "."))
 	mac.Write(body)
 	want := []byte("v1=" + hex.EncodeToString(mac.Sum(nil)))
-	for _, got := range strings.Fields(h.Get("X-Openwa-Signature")) {
+	for _, got := range strings.Fields(h.Get("X-Gopenwa-Signature")) {
 		if hmac.Equal([]byte(got), want) {
 			return true
 		}
@@ -330,7 +330,7 @@ reply in the thread.
 ## Production notes
 
 - The in-memory `seen` map and the job channel are per process. With several replicas, dedupe
-  in a shared store (a unique key on `X-Openwa-Delivery-Id`) and use a real queue.
+  in a shared store (a unique key on `X-Gopenwa-Delivery-Id`) and use a real queue.
 - Keep one run per chat at a time (a per-`chat.id` lock), or two quick messages produce two
   overlapping answers.
 - Long answers: WhatsApp shows up to 65,536 characters, but people read short ones. Ask the

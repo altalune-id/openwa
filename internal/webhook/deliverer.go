@@ -24,11 +24,11 @@ import (
 
 // Delivery header names a receiver reads.
 const (
-	HeaderEventID    = "X-Openwa-Event-Id"
-	HeaderEventType  = "X-Openwa-Event-Type"
-	HeaderDeliveryID = "X-Openwa-Delivery-Id"
-	HeaderTimestamp  = "X-Openwa-Timestamp"
-	HeaderSignature  = "X-Openwa-Signature"
+	HeaderEventID    = "X-Gopenwa-Event-Id"
+	HeaderEventType  = "X-Gopenwa-Event-Type"
+	HeaderDeliveryID = "X-Gopenwa-Delivery-Id"
+	HeaderTimestamp  = "X-Gopenwa-Timestamp"
+	HeaderSignature  = "X-Gopenwa-Signature"
 )
 
 const (

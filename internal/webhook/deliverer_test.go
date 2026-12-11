@@ -141,15 +141,15 @@ func TestDeliverer_Success(t *testing.T) {
 	assert.Equal(t, entry.Payload, got.body, "the body is the stored payload byte for byte")
 	assert.Equal(t, "application/json", got.header.Get("Content-Type"))
 	assert.Equal(t, "GOpenWA-Webhooks/1", got.header.Get("User-Agent"))
-	assert.Equal(t, webhook.EventIDPrefix+entry.EventID.String(), got.header.Get("X-Openwa-Event-Id"))
-	assert.Equal(t, string(events.PostPublished), got.header.Get("X-Openwa-Event-Type"))
-	assert.Equal(t, webhook.DeliveryIDPrefix+entry.ID.String(), got.header.Get("X-Openwa-Delivery-Id"))
+	assert.Equal(t, webhook.EventIDPrefix+entry.EventID.String(), got.header.Get("X-Gopenwa-Event-Id"))
+	assert.Equal(t, string(events.PostPublished), got.header.Get("X-Gopenwa-Event-Type"))
+	assert.Equal(t, webhook.DeliveryIDPrefix+entry.ID.String(), got.header.Get("X-Gopenwa-Delivery-Id"))
 
-	ts := got.header.Get("X-Openwa-Timestamp")
+	ts := got.header.Get("X-Gopenwa-Timestamp")
 	unix, err := strconv.ParseInt(ts, 10, 64)
 	require.NoError(t, err)
 	assert.WithinDuration(t, time.Now(), time.Unix(unix, 0), time.Minute)
-	assert.Equal(t, webhook.Sign(secret, ts, got.body), got.header.Get("X-Openwa-Signature"))
+	assert.Equal(t, webhook.Sign(secret, ts, got.body), got.header.Get("X-Gopenwa-Signature"))
 
 	attempts := x.store.Attempts()
 	require.Len(t, attempts, 1)
@@ -182,10 +182,10 @@ func TestDeliveryHeaders_MatchWhatTheDelivererSends(t *testing.T) {
 		assert.Equal(t, h.Value, got.header.Get(h.Name), "header %s", h.Name)
 	}
 	assert.ElementsMatch(t, []string{
-		"Content-Type", "User-Agent", "X-Openwa-Event-Id", "X-Openwa-Event-Type", "X-Openwa-Delivery-Id",
+		"Content-Type", "User-Agent", "X-Gopenwa-Event-Id", "X-Gopenwa-Event-Type", "X-Gopenwa-Delivery-Id",
 	}, names)
-	assert.NotContains(t, names, "X-Openwa-Signature", "a per-attempt secret header must never be listed")
-	assert.NotContains(t, names, "X-Openwa-Timestamp")
+	assert.NotContains(t, names, "X-Gopenwa-Signature", "a per-attempt secret header must never be listed")
+	assert.NotContains(t, names, "X-Gopenwa-Timestamp")
 }
 
 func TestDeliverer_SignsWithBothSecretsPrimaryFirst(t *testing.T) {
@@ -201,10 +201,10 @@ func TestDeliverer_SignsWithBothSecretsPrimaryFirst(t *testing.T) {
 	require.NoError(t, x.d.Deliver(x.orgCtx(t), x.entry(t, e)))
 
 	got := r.request(t)
-	ts := got.header.Get("X-Openwa-Timestamp")
+	ts := got.header.Get("X-Gopenwa-Timestamp")
 	want := webhook.Sign(primary, ts, got.body) + " " + webhook.Sign(secondary, ts, got.body)
-	assert.Equal(t, want, got.header.Get("X-Openwa-Signature"))
-	assert.Len(t, got.header.Values("X-Openwa-Signature"), 1)
+	assert.Equal(t, want, got.header.Get("X-Gopenwa-Signature"))
+	assert.Len(t, got.header.Values("X-Gopenwa-Signature"), 1)
 }
 
 func TestDeliverer_Non2xxFails(t *testing.T) {
