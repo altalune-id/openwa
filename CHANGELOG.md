@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.1](https://github.com/altalune-id/openwa/compare/v0.1.0...v0.1.1) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* rename the webhook and queue headers to X-Gopenwa-* and Gopenwa-* ([#54](https://github.com/altalune-id/openwa/issues/54))
+
+### Features
+
+* rename the product to GOpenWA and add the marketing site ([89a9dd9](https://github.com/altalune-id/openwa/commit/89a9dd9987aae9654ab59040d99ada1cc444791b))
+* rename the webhook and queue headers to X-Gopenwa-* and Gopenwa-* ([#54](https://github.com/altalune-id/openwa/issues/54)) ([9068801](https://github.com/altalune-id/openwa/commit/9068801caccad9cbd006cce3ba0a3b4c6086fc64))
+
 ## 0.1.0 (2026-12-04)
 
 
