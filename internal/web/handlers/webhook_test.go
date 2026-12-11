@@ -487,9 +487,9 @@ func TestWebhookHandler_HTMXRotateRotatesOnce(t *testing.T) {
 	d := webhook.NewDeliverer(x.Store, x.Sealer, rcv.Client(), discardLogger())
 	require.NoError(t, d.Deliver(setTenant(context.Background(), x.org, x.uid), claimed[0]))
 
-	ts := got.Get("X-Openwa-Timestamp")
+	ts := got.Get("X-Gopenwa-Timestamp")
 	want := []string{webhook.Sign(rotated, ts, body), webhook.Sign(original, ts, body)}
-	assert.ElementsMatch(t, want, strings.Fields(got.Get("X-Openwa-Signature")),
+	assert.ElementsMatch(t, want, strings.Fields(got.Get("X-Gopenwa-Signature")),
 		"exactly one rotation: the new primary plus the original secret as the secondary")
 }
 
@@ -536,16 +536,16 @@ func TestWebhookHandler_DeliveryShowsThePayloadAndHeaders(t *testing.T) {
 	assert.Contains(t, body, pretty.String(), "the body is pretty-printed server-side")
 	assert.Contains(t, body, `data-copy="`+pretty.String()+`"`, "the copy button carries the shown body")
 	for _, want := range []string{
-		"X-Openwa-Event-Id", "evt_" + entry.EventID.String(),
-		"X-Openwa-Event-Type", string(events.WebhookPing),
-		"X-Openwa-Delivery-Id", "dlv_" + entry.ID.String(),
+		"X-Gopenwa-Event-Id", "evt_" + entry.EventID.String(),
+		"X-Gopenwa-Event-Type", string(events.WebhookPing),
+		"X-Gopenwa-Delivery-Id", "dlv_" + entry.ID.String(),
 		"Content-Type", "application/json",
 		"User-Agent", "GOpenWA-Webhooks/1",
 		"webhooks.headers_signature_note",
 	} {
 		assert.Contains(t, body, want)
 	}
-	assert.NotContains(t, body, "X-Openwa-Signature", "per-attempt headers are never shown")
+	assert.NotContains(t, body, "X-Gopenwa-Signature", "per-attempt headers are never shown")
 	assert.Less(t, strings.Index(body, "webhooks.payload_heading"), strings.Index(body, "webhooks.attempts_heading"),
 		"the payload sits above the attempts")
 
@@ -569,7 +569,7 @@ func TestWebhookHandler_DeliveryFallsBackToTheRawBody(t *testing.T) {
 	assert.Contains(t, body, "not json &lt;b&gt;raw&lt;/b&gt;", "the raw body is shown, escaped")
 	assert.NotContains(t, body, "<b>raw</b>")
 	assert.NotContains(t, body, "webhooks.headers_heading", "an undecodable envelope was never sent, so no headers to show")
-	assert.NotContains(t, body, "X-Openwa-Event-Id")
+	assert.NotContains(t, body, "X-Gopenwa-Event-Id")
 }
 
 func TestWebhookHandler_DeliveryOutsideTheListedWindowStillLoads(t *testing.T) {

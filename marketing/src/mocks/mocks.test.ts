@@ -65,8 +65,8 @@ describe("WebhookLogMock", () => {
     expect(rows[1]!.text()).toContain("200");
     expect(rows[1]!.text()).toContain(webhookLogSample.retryLabel);
     const body = w.find("[data-body]").text();
-    expect(body).toContain("X-Openwa-Event-Type: message.received");
-    expect(body).toContain("X-Openwa-Signature: v1=");
+    expect(body).toContain("X-Gopenwa-Event-Type: message.received");
+    expect(body).toContain("X-Gopenwa-Signature: v1=");
     expect(body).toContain(`"body": "${webhookLogSample.body}"`);
     expect(w.text()).toContain(webhookLogSample.attempts);
   });

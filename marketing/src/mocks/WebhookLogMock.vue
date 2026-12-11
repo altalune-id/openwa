@@ -12,8 +12,8 @@ const kinds: Record<Kind, string> = {
   plain: "",
 };
 const lines = () => [
-  [t("key", "X-Openwa-Event-Type"), t("plain", ": message.received")],
-  [t("muted", "X-Openwa-Signature: v1=9f2b6c0e…")],
+  [t("key", "X-Gopenwa-Event-Type"), t("plain", ": message.received")],
+  [t("muted", "X-Gopenwa-Signature: v1=9f2b6c0e…")],
   [],
   [t("muted", "{")],
   [t("key", '  "type"'), t("muted", ":"), t("str", ' "message.received"'), t("muted", ",")],

@@ -2,7 +2,7 @@
 
 A localhost webhook receiver for manual testing. It:
 
-- **verifies** the `X-Openwa-Signature` HMAC (when a secret is given),
+- **verifies** the `X-Gopenwa-Signature` HMAC (when a secret is given),
 - **logs** each delivery (method, GOpenWA headers, body),
 - always answers `200` with `PONG!!!` and a timestamp (what GOpenWA records as the delivery result),
 - optionally **replies in WhatsApp** by calling the data-plane send API.
@@ -56,6 +56,6 @@ once) into `OPENWA_WEBHOOK_SECRET`.
 
 ## Signature
 
-`X-Openwa-Signature` is `v1=` + `HMAC-SHA256(secret, timestamp + "." + rawBody)`, where the
-timestamp is `X-Openwa-Timestamp`. The `verify` function in `main.go` also rejects timestamps
+`X-Gopenwa-Signature` is `v1=` + `HMAC-SHA256(secret, timestamp + "." + rawBody)`, where the
+timestamp is `X-Gopenwa-Timestamp`. The `verify` function in `main.go` also rejects timestamps
 more than 5 minutes off.

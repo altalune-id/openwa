@@ -360,10 +360,10 @@ const aiBubble = `${bubble} self-end rounded-br-[2px] bg-[var(--story-ai)]`;
         </p>
         <template v-if="mode === 'api'">
           <p data-bar="event" class="h-5 truncate whitespace-nowrap">
-            <span class="text-code-key">X-Openwa-Event-Type</span>: message.received
+            <span class="text-code-key">X-Gopenwa-Event-Type</span>: message.received
           </p>
           <p data-bar="signature" class="h-5 truncate whitespace-nowrap text-[var(--story-muted)]">
-            X-Openwa-Signature: v1=9f2b6c0e…
+            X-Gopenwa-Signature: v1=9f2b6c0e…
           </p>
           <p class="mt-1 text-[var(--story-muted)]">{</p>
           <p class="ps-3">

@@ -1,5 +1,5 @@
 // Command webhook-pong is a localhost webhook receiver for manual testing. It verifies the
-// X-Openwa-Signature, logs each delivery, always answers 200 with "PONG!!!" and a timestamp,
+// X-Gopenwa-Signature, logs each delivery, always answers 200 with "PONG!!!" and a timestamp,
 // and optionally replies "PONG!!!" in WhatsApp over the data plane.
 //
 // Run (print only, verify signatures):
@@ -172,12 +172,12 @@ func sendReply(o options, env envelope) error {
 
 func logDelivery(r *http.Request, body []byte) {
 	log.Printf("--- %s %s ---", r.Method, r.URL.Path) //nolint:gosec // G706: this example deliberately echoes the raw delivery for inspection
-	for _, h := range []string{"Content-Type", "User-Agent", "X-Openwa-Event-Type", "X-Openwa-Event-Id", "X-Openwa-Delivery-Id", "X-Openwa-Timestamp", "X-Openwa-Signature"} {
+	for _, h := range []string{"Content-Type", "User-Agent", "X-Gopenwa-Event-Type", "X-Gopenwa-Event-Id", "X-Gopenwa-Delivery-Id", "X-Gopenwa-Timestamp", "X-Gopenwa-Signature"} {
 		v := r.Header.Get(h)
 		if v == "" {
 			continue
 		}
-		if h == "X-Openwa-Signature" {
+		if h == "X-Gopenwa-Signature" {
 			v = "(present)" // do not log the signature value
 		}
 		log.Printf("  %s: %q", h, v) //nolint:gosec // G706: this example deliberately echoes the raw delivery for inspection
@@ -188,7 +188,7 @@ func logDelivery(r *http.Request, body []byte) {
 }
 
 func verify(secret string, h http.Header, body []byte, now time.Time) bool {
-	ts := h.Get("X-Openwa-Timestamp")
+	ts := h.Get("X-Gopenwa-Timestamp")
 	sec, err := strconv.ParseInt(ts, 10, 64)
 	if err != nil {
 		return false
@@ -200,7 +200,7 @@ func verify(secret string, h http.Header, body []byte, now time.Time) bool {
 	mac.Write([]byte(ts + "."))
 	mac.Write(body)
 	want := []byte("v1=" + hex.EncodeToString(mac.Sum(nil)))
-	for got := range strings.FieldsSeq(h.Get("X-Openwa-Signature")) {
+	for got := range strings.FieldsSeq(h.Get("X-Gopenwa-Signature")) {
 		if hmac.Equal([]byte(got), want) {
 			return true
 		}

@@ -68,7 +68,7 @@ func TestPostgres_DelivererRecordsAttempt(t *testing.T) {
 	require.NoError(t, s.d.Deliver(tenant.Into(t.Context(), tenant.Context{OrgID: s.tc.OrgID}), entry))
 
 	got := r.request(t)
-	assert.Equal(t, webhook.Sign(s.secret, got.header.Get("X-Openwa-Timestamp"), got.body), got.header.Get("X-Openwa-Signature"))
+	assert.Equal(t, webhook.Sign(s.secret, got.header.Get("X-Gopenwa-Timestamp"), got.body), got.header.Get("X-Gopenwa-Signature"))
 	attempts := s.attempts(t, entry.ID)
 	require.Len(t, attempts, 1)
 	assert.Equal(t, http.StatusAccepted, attempts[0].StatusCode)
