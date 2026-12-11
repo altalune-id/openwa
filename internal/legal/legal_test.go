@@ -9,13 +9,13 @@ import (
 	"altalune.id/openwa/internal/legal"
 )
 
-const disclaimer = "OpenWA is an unofficial WhatsApp client"
+const disclaimer = "GOpenWA is an unofficial WhatsApp client"
 
 func render(t *testing.T, slug string) *legal.Document {
 	t.Helper()
 	d, err := legal.BySlug(slug)
 	require.NoError(t, err)
-	return d.WithBrand("OpenWA").WithContact("help@example.com")
+	return d.WithBrand("GOpenWA").WithContact("help@example.com")
 }
 
 func termsSections() []string {

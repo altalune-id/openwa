@@ -7,6 +7,6 @@ const res = await fetch(`${BASE}/devices/${DEVICE}/messages`, {
     Authorization: `Bearer ${process.env.KEY}`,
     "Content-Type": "application/json",
   },
-  body: JSON.stringify({ to: "628111222333", text: "Hello from OpenWA" }),
+  body: JSON.stringify({ to: "628111222333", text: "Hello from GOpenWA" }),
 });
 console.log(res.status, await res.json());

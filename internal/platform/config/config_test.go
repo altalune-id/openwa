@@ -620,7 +620,7 @@ func validWhatsApp() WhatsAppConfig {
 
 func TestDefaults_BrandName(t *testing.T) {
 	cfg := Defaults()
-	require.Equal(t, "OpenWA", cfg.Brand.Name)
+	require.Equal(t, "GOpenWA", cfg.Brand.Name)
 }
 
 func TestEnvKeys_BrandNameIsNotBootstrap(t *testing.T) {
@@ -638,7 +638,7 @@ func TestEnvKeys_BrandNameIsNotBootstrap(t *testing.T) {
 
 func TestValidateWhatsAppLease(t *testing.T) {
 	t.Parallel()
-	ok := WhatsAppConfig{Engine: "whatsmeow", ClientName: "OpenWA", LeaseTTL: 45 * time.Second, LeaseInterval: 15 * time.Second, LinkTimeout: 3 * time.Minute}
+	ok := WhatsAppConfig{Engine: "whatsmeow", ClientName: "GOpenWA", LeaseTTL: 45 * time.Second, LeaseInterval: 15 * time.Second, LinkTimeout: 3 * time.Minute}
 	cases := []struct {
 		name string
 		mut  func(*WhatsAppConfig)

@@ -57,7 +57,7 @@ func newTestAlertsWith(t *testing.T, opts *alert.Options) testAlerts {
 	require.NoError(t, err)
 	sl, err := sealer.New(key)
 	require.NoError(t, err)
-	o := alert.Options{MailEnabled: true, Enabled: true, Grace: 10 * time.Minute, Cooldown: 6 * time.Hour, DailyOrgCap: 50, LinkBase: "https://wa.example.com", Brand: "OpenWA"}
+	o := alert.Options{MailEnabled: true, Enabled: true, Grace: 10 * time.Minute, Cooldown: 6 * time.Hour, DailyOrgCap: 50, LinkBase: "https://wa.example.com", Brand: "GOpenWA"}
 	if opts != nil {
 		o = *opts
 	}

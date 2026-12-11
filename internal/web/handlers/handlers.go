@@ -77,7 +77,7 @@ func (d Deps) Base(r *http.Request, title string) web.LayoutData {
 		BasePath:      d.Cfg.HTTP.BasePath,
 		BaseURL:       d.Cfg.HTTP.BaseURL,
 		Version:       version.Default(),
-		BrandName:     cmp.Or(d.Cfg.Brand.Name, "OpenWA"),
+		BrandName:     cmp.Or(d.Cfg.Brand.Name, "GOpenWA"),
 		Caps:          d.Caps,
 		Principal:     pp,
 		Locale:        loc,

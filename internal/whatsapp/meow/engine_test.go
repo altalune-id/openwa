@@ -20,7 +20,7 @@ func newEngine(t *testing.T) *meow.Engine {
 	db := h.OpenDB(t)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	require.NoError(t, meow.Upgrade(t.Context(), db, log))
-	c, err := meow.NewContainer(db, log, "OpenWA")
+	c, err := meow.NewContainer(db, log, "GOpenWA")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = c.Close() })
 	return meow.NewEngine(c, meow.Options{InboundQueueSize: 8, Log: log})

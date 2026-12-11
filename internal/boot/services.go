@@ -362,7 +362,7 @@ func alertOptions(cfg *config.Config, caps capabilities.Capabilities) alert.Opti
 		Cooldown:    n.Cooldown,
 		DailyOrgCap: n.DailyOrgCap,
 		LinkBase:    strings.TrimRight(cfg.HTTP.BaseURL, "/") + cfg.HTTP.BasePath,
-		Brand:       cmp.Or(cfg.Brand.Name, "OpenWA"),
+		Brand:       cmp.Or(cfg.Brand.Name, "GOpenWA"),
 	}
 }
 

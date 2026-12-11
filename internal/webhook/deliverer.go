@@ -36,7 +36,7 @@ const (
 	headerUserAgent   = "User-Agent"
 
 	contentTypeJSON = "application/json"
-	userAgent       = "OpenWA-Webhooks/1"
+	userAgent       = "GOpenWA-Webhooks/1"
 
 	attemptSaveTimeout = 5 * time.Second
 )

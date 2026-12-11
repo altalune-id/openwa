@@ -1,4 +1,4 @@
-# Contributing to openwa
+# Contributing to GOpenWA
 
 ## Workflow
 
@@ -63,7 +63,7 @@ OPENWA_DB_DSN='postgres://openwa:openwa@localhost:5432/openwa?sslmode=disable' O
 make compose-up   # Postgres + Mailpit + NATS + openwa from compose.dev.yaml
 ```
 
-openwa is at `http://127.0.0.1:5150/login`; Mailpit at `http://127.0.0.1:8025`. `make help` lists
+GOpenWA is at `http://127.0.0.1:5150/login`; Mailpit at `http://127.0.0.1:8025`. `make help` lists
 every target. For cloud mode, copy `config.example.yaml` to `config.yaml`, edit it and run
 `./bin/openwa -c config.yaml serve`. `compose.yaml` and `compose.env.example` are the self-hosting stack in
 the README, not the dev stack: keep them working with the quick start

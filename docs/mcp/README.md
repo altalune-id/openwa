@@ -72,8 +72,8 @@ authenticate on the control plane.
 
 ## Register in Othra
 
-openwa signs people in and accepts tokens from [Othra](https://github.com/altalune-id/othra). In
-the Othra console, in openwa's project:
+GOpenWA signs people in and accepts tokens from [Othra](https://github.com/altalune-id/othra). In
+the Othra console, in GOpenWA's project:
 
 1. **Resource servers.** Add two, each with the scopes it offers
    ([`scopes`](../scopes/README.md#othra-registration)):

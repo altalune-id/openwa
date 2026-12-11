@@ -1,7 +1,7 @@
-# Integrating with OpenWA
+# Integrating with GOpenWA
 
 This guide is for a developer who connects a system (a CRM, a help desk, an AI agent) to
-WhatsApp through OpenWA. Everything here goes through the REST data plane under
+WhatsApp through GOpenWA. Everything here goes through the REST data plane under
 `/api/v1/orgs/{org}/projects/{project}/` and through outbound webhooks. The worked AI-agent
 example is in [`ai-agent.md`](ai-agent.md).
 
@@ -76,7 +76,7 @@ Errors are JSON `{"code": "...", "message": "..."}` with these codes:
 
 ## Devices and pairing
 
-A device is one WhatsApp account linked to OpenWA as a companion device, like WhatsApp Web.
+A device is one WhatsApp account linked to GOpenWA as a companion device, like WhatsApp Web.
 
 ```bash
 # create
@@ -114,7 +114,7 @@ burst takes a while to drain; that pacing is on purpose (see [Rate and anti-ban]
 
 `to` is a phone number with its country code and no `+` (`628111222333`; spaces, dashes and a
 leading `+` are removed) or a JID (`628111222333@s.whatsapp.net`, a group
-`120363012345678901@g.us`). OpenWA does not check that the number uses WhatsApp before it
+`120363012345678901@g.us`). GOpenWA does not check that the number uses WhatsApp before it
 queues the message; such a message ends `failed` or never reaches `delivered`. The console's
 **New chat** checks the number first when you are unsure.
 
@@ -124,7 +124,7 @@ Your first message, from the shell, JavaScript (Node.js 18+) or Python (`request
 ```bash quickstart=send-curl
 curl -sS -X POST "$BASE/devices/$DEVICE/messages" -H "Authorization: Bearer $KEY" \
   -H 'Content-Type: application/json' \
-  -d '{"to":"628111222333","text":"Hello from OpenWA"}'
+  -d '{"to":"628111222333","text":"Hello from GOpenWA"}'
 ```
 
 ```js quickstart=send-js
@@ -137,7 +137,7 @@ const res = await fetch(`${BASE}/devices/${DEVICE}/messages`, {
     Authorization: `Bearer ${process.env.KEY}`,
     "Content-Type": "application/json",
   },
-  body: JSON.stringify({ to: "628111222333", text: "Hello from OpenWA" }),
+  body: JSON.stringify({ to: "628111222333", text: "Hello from GOpenWA" }),
 });
 console.log(res.status, await res.json());
 ```
@@ -153,7 +153,7 @@ DEVICE = "dev_V1StGXR8Z5jdHi6B"
 res = requests.post(
     f"{BASE}/devices/{DEVICE}/messages",
     headers={"Authorization": f"Bearer {os.environ['KEY']}"},
-    json={"to": "628111222333", "text": "Hello from OpenWA"},
+    json={"to": "628111222333", "text": "Hello from GOpenWA"},
     timeout=10,
 )
 print(res.status_code, res.json())
@@ -171,7 +171,7 @@ curl -sS -X POST "$BASE/devices/$DEVICE/messages" -H "Authorization: Bearer $KEY
   -d '{"to":"628111222333","text":"Your order #1042 is confirmed."}'
 ```
 
-Image by URL (OpenWA downloads it; only public `http(s)` addresses are fetched):
+Image by URL (GOpenWA downloads it; only public `http(s)` addresses are fetched):
 
 ```bash
 curl -sS -X POST "$BASE/devices/$DEVICE/messages" -H "Authorization: Bearer $KEY" \
@@ -533,7 +533,7 @@ curl -sS -o photo.jpg "$BASE/messages/$MSG/media" -H "Authorization: Bearer $KEY
 The response carries the file's `Content-Type`, `Cache-Control: no-store`,
 `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`. JPEG, PNG, WebP and GIF
 are served `inline`; everything else, SVG included, as an `attachment`. The URL's host is the
-server's `http.baseURL` (`OPENWA_HTTP_BASE_URL`). OpenWA keeps the download keys, not the file:
+server's `http.baseURL` (`OPENWA_HTTP_BASE_URL`). GOpenWA keeps the download keys, not the file:
 each request fetches the file from WhatsApp and streams it. Sent media gets a URL too (its upload
 keys are stored when WhatsApp acknowledges the send). Sent and received media both answer
 `410 gone` once WhatsApp's CDN drops the file, and every URL stops working when retention
@@ -598,7 +598,7 @@ When `items` say something the legacy fields cannot, reads return `group_mode: "
 
 ## Rate and anti-ban
 
-WhatsApp bans accounts that behave like bulk senders. OpenWA paces each device (one message at
+WhatsApp bans accounts that behave like bulk senders. GOpenWA paces each device (one message at
 a time, 1 to 3 seconds apart, a typing indicator before text), but the pattern of use is yours:
 
 - Message people who wrote to you or opted in. Unsolicited messages to strangers get reported,
@@ -609,5 +609,5 @@ a time, 1 to 3 seconds apart, a typing indicator before text), but the pattern o
 - Honour "stop" at once, and keep one device per phone number.
 - Watch `message.status`: many sends stuck at `sent`, never `delivered`, means WhatsApp is
   throttling you. Slow down.
-- For marketing at scale use the official WhatsApp Business Platform; OpenWA drives a companion
+- For marketing at scale use the official WhatsApp Business Platform; GOpenWA drives a companion
   device and is meant for conversations.

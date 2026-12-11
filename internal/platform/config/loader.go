@@ -91,9 +91,9 @@ func Load(path string, opts ...Option) (*Config, error) {
 func setDefaults(v *viper.Viper) {
 	v.SetDefault("mode", string(ModeSelfhosted))
 
-	v.SetDefault("brand.name", "OpenWA")
+	v.SetDefault("brand.name", "GOpenWA")
 	v.SetDefault("whatsapp.engine", "whatsmeow")
-	v.SetDefault("whatsapp.clientName", "OpenWA")
+	v.SetDefault("whatsapp.clientName", "GOpenWA")
 	v.SetDefault("whatsapp.leaseTTL", "45s")
 	v.SetDefault("whatsapp.leaseInterval", "15s")
 	v.SetDefault("whatsapp.linkTimeout", "3m")

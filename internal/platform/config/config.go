@@ -269,7 +269,7 @@ type MailConfig struct {
 	IdlePoll time.Duration `yaml:"idlePoll" mapstructure:"idlePoll" awareness:"-" validate:"gte=0"`
 }
 
-// NotificationsConfig tunes the emails OpenWA sends on its own.
+// NotificationsConfig tunes the emails GOpenWA sends on its own.
 type NotificationsConfig struct {
 	Disconnect DisconnectNotifyConfig `yaml:"disconnect" mapstructure:"disconnect" awareness:"-"`
 }

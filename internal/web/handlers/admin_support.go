@@ -163,7 +163,7 @@ func (h *AdminHandler) notifyOwners(ctx context.Context, o *org.Org, p session.P
 	if err != nil {
 		return err
 	}
-	brand := cmp.Or(h.Cfg.Brand.Name, "OpenWA")
+	brand := cmp.Or(h.Cfg.Brand.Name, "GOpenWA")
 	activity := strings.TrimRight(h.Cfg.HTTP.BaseURL, "/") + web.Path(h.Cfg.HTTP.BasePath, "/orgs/"+o.Slug+"/activity")
 	for _, m := range members {
 		if m.System || m.Role != org.RoleOwner || m.Email == "" {

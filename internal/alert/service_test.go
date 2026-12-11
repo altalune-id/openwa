@@ -139,7 +139,7 @@ type harness struct {
 }
 
 func testOptions() Options {
-	return Options{MailEnabled: true, Enabled: true, Grace: 10 * time.Minute, Cooldown: 6 * time.Hour, DailyOrgCap: 50, LinkBase: "https://wa.example.com", Brand: "OpenWA"}
+	return Options{MailEnabled: true, Enabled: true, Grace: 10 * time.Minute, Cooldown: 6 * time.Hour, DailyOrgCap: 50, LinkBase: "https://wa.example.com", Brand: "GOpenWA"}
 }
 
 func newHarness(t *testing.T, opts Options, members ...Member) *harness {
@@ -421,7 +421,7 @@ func TestRunDisconnect_IsolatesPhoneAndTimeAndLeadsWithTheSubject(t *testing.T) 
 	assert.NotContains(t, m.HTMLBody, "\u2066")
 	assert.NotContains(t, m.HTMLBody, "\u202e")
 	assert.Contains(t, m.HTMLBody, `dir="rtl"`)
-	assert.Contains(t, m.HTMLBody, ">OpenWA<")
+	assert.Contains(t, m.HTMLBody, ">GOpenWA<")
 	assert.Contains(t, m.HTMLBody, "font-size:20px;line-height:28px\">"+`انقطع اتصال <span dir="auto"`, "the subject leads as the headline")
 }
 
