@@ -123,7 +123,7 @@ Source of truth: `internal/platform/events` (`catalog.go`, `payloads.go`, golden
 | Header                 | Value                                                                |
 | ---------------------- | -------------------------------------------------------------------- |
 | `Content-Type`         | `application/json`                                                   |
-| `User-Agent`           | `OpenWA-Webhooks/1`                                                  |
+| `User-Agent`           | `GOpenWA-Webhooks/1`                                                 |
 | `X-Openwa-Event-Id`    | `evt_<uuid>`, equal to the envelope `id`                             |
 | `X-Openwa-Event-Type`  | the envelope `type`                                                  |
 | `X-Openwa-Delivery-Id` | `dlv_<uuid>`, one per event per endpoint, stable across retries      |

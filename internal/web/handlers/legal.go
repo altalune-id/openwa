@@ -29,7 +29,7 @@ func (h *LegalHandler) get(slug, fallbackKey string) http.HandlerFunc {
 			h.ErrorPageKey(w, r, http.StatusInternalServerError, "error.load_failed", err)
 			return
 		}
-		doc = doc.WithBrand(cmp.Or(h.Cfg.Brand.Name, "OpenWA")).WithContact(h.Cfg.Compliance.ContactEmail)
+		doc = doc.WithBrand(cmp.Or(h.Cfg.Brand.Name, "GOpenWA")).WithContact(h.Cfg.Compliance.ContactEmail)
 		title := pageTitle(r, fallbackKey)
 		Render(w, r, templates.LegalLayout(h.Base(r, title), templates.LegalView{Doc: doc}))
 	}

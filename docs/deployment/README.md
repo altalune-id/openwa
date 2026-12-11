@@ -102,7 +102,7 @@ transaction, which a replica cannot serve. Unit-of-work primitives:
 
 `/healthz`, `/readyz` and `/robots.txt` are mounted at the outer mux root on the `Probes` chain —
 NOT under `http.basePath`. Deliberately: orchestrator probes (compose, kubelet, LB target groups)
-reach openwa on its listen port directly, so their config survives a remount; and public proxies
+reach GOpenWA on its listen port directly, so their config survives a remount; and public proxies
 typically route only `example.com/<basePath>/*`, keeping `/healthz` off the public surface.
 
 - `/healthz` — the process is serving. Never touches the DB.

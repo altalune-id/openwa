@@ -30,7 +30,7 @@ func projectShell() web.LayoutData {
 		Title:         "Overview",
 		Nonce:         "n0nce",
 		Version:       "0.1.0-test",
-		BrandName:     "OpenWA",
+		BrandName:     "GOpenWA",
 		Principal:     &session.Principal{Email: "a@b.co"},
 		ActiveOrg:     &web.ActiveOrg{ID: "o", Slug: "acme", Name: "Acme"},
 		ActiveProject: &web.ActiveProject{ID: "p", Slug: "alpha", Name: "Alpha"},
@@ -80,7 +80,7 @@ func TestLayout_ShellStructure(t *testing.T) {
 	d.Crumbs = []web.Crumb{{Label: "Acme", Href: "/orgs/acme"}, {Label: "Alpha", Href: "/orgs/acme/projects/alpha/overview"}}
 	html := renderShell(t, d)
 
-	require.Contains(t, html, "<title>Overview · Alpha · OpenWA</title>")
+	require.Contains(t, html, "<title>Overview · Alpha · GOpenWA</title>")
 	require.Regexp(t, `<body[^>]*>\s*<a href="#main" class="btn btn-sm sr-only focus:not-sr-only`, html)
 	require.Contains(t, html, `<div class="drawer lg:drawer-open">`)
 	require.Contains(t, html, `<input id="alt-drawer" type="checkbox" class="drawer-toggle"`)
@@ -88,9 +88,9 @@ func TestLayout_ShellStructure(t *testing.T) {
 	require.Contains(t, html, `class="drawer-overlay"`)
 	require.Contains(t, html, `data-drawer-toggle`)
 	require.Contains(t, html, `/static/openwa-mark-16.svg`)
-	require.Contains(t, html, `>OpenWA<`)
+	require.Contains(t, html, `>GOpenWA<`)
 	require.Contains(t, html, `aria-label="nav.breadcrumb"`)
-	require.Contains(t, html, "OpenWA 0.1.0-test")
+	require.Contains(t, html, "GOpenWA 0.1.0-test")
 	require.Equal(t, 1, strings.Count(html, "0.1.0-test"), "the version shows once, in the user menu")
 	require.Len(t, regexp.MustCompile(`<a href="[^"]*" class="menu-active"`).FindAllString(html, -1), 1, "webhooks lights up once and nothing else does")
 	require.Contains(t, html, `<a href="/orgs/acme/projects/alpha/webhooks" class="menu-active" aria-current="page">`)
@@ -181,7 +181,7 @@ func TestLayout_UserMenuLinksToSettings(t *testing.T) {
 }
 
 func TestLayout_SignedOutShowsThemePickerAndNoDrawer(t *testing.T) {
-	d := web.LayoutData{Nonce: "n0nce", BrandName: "OpenWA", Theme: web.ParseThemePref("", "")}
+	d := web.LayoutData{Nonce: "n0nce", BrandName: "GOpenWA", Theme: web.ParseThemePref("", "")}
 	html := renderShell(t, d)
 	require.NotContains(t, html, "drawer")
 	require.Contains(t, html, `action="/theme"`)

@@ -1,18 +1,18 @@
 # Pattern: an AI agent on WhatsApp
 
-This page wires an AI agent to a WhatsApp number through OpenWA: a person writes, the agent
+This page wires an AI agent to a WhatsApp number through GOpenWA: a person writes, the agent
 answers in the same chat. It uses only the REST data plane and webhooks from the
 [integration guide](README.md). The example is in Go and talks to an AG-UI style chat API; the
 shape carries over to any agent that takes a thread id and a message and returns text.
 
 ## The flow
 
-1. A person sends a message. OpenWA stores it and emits `message.received`, then, when the
+1. A person sends a message. GOpenWA stores it and emits `message.received`, then, when the
    device's rules pass, `message.matched`.
 2. Your receiver gets `message.matched`, verifies it, answers `200` at once, and queues the
    work.
 3. The worker calls the agent with:
-   - tenant: the OpenWA project (`tenant.project_id`)
+   - tenant: the GOpenWA project (`tenant.project_id`)
    - actor: the person, `data.sender.phone` (or `data.sender.jid` when the phone is hidden)
    - thread: the chat, `data.chat.id`
    - the text: `data.message.body`, or `data.message.caption` for media
@@ -133,9 +133,9 @@ func main() {
 		}
 		select {
 		case jobs <- matchedJob{tenant: env.Tenant.ProjectID, data: env.Data}:
-			seen.Store(delivery, true) // only once queued: a 503 below must let OpenWA's retry through
+			seen.Store(delivery, true) // only once queued: a 503 below must let GOpenWA's retry through
 		default:
-			http.Error(w, "busy", http.StatusServiceUnavailable) // OpenWA retries later
+			http.Error(w, "busy", http.StatusServiceUnavailable) // GOpenWA retries later
 			return
 		}
 		w.WriteHeader(http.StatusOK)
@@ -204,7 +204,7 @@ func handle(ctx context.Context, cfg config, job matchedJob) error {
 ## Calling the agent
 
 An AG-UI style endpoint takes the run input as JSON and streams events as server-sent
-events. The thread id is the OpenWA chat id, so the agent keeps one conversation per chat;
+events. The thread id is the GOpenWA chat id, so the agent keeps one conversation per chat;
 `forwardedProps.channel` tells the agent it is on WhatsApp (short, plain text, no Markdown
 tables).
 

@@ -49,7 +49,7 @@ func TestErrorPageKey_TranslatesTitleAndBody(t *testing.T) {
 
 	body := rec.Body.String()
 	require.Equal(t, http.StatusNotFound, rec.Code)
-	require.Contains(t, body, "<title>Not found · OpenWA</title>")
+	require.Contains(t, body, "<title>Not found · GOpenWA</title>")
 	require.Contains(t, body, "We could not find that.")
 	require.NotContains(t, body, "error.not_found_title")
 }

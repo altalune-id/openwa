@@ -24,7 +24,7 @@ func TestErrorPage_BackLinkRendersBeforeReturnHome(t *testing.T) {
 func TestErrorPage_NotFoundVariant(t *testing.T) {
 	body := render(t, ErrorPage(uiData(), ErrorView{
 		Status: 404, Title: "Page not found", BackLabel: "Sign in", BackHref: "/login",
-		AboutLabel: "About OpenWA", AboutHref: "https://example.com/openwa/", NotFound: true,
+		AboutLabel: "About GOpenWA", AboutHref: "https://example.com/openwa/", NotFound: true,
 	}))
 	assert.Contains(t, body, `href="/login"`)
 	assert.Contains(t, body, `href="https://example.com/openwa/"`)
@@ -33,5 +33,5 @@ func TestErrorPage_NotFoundVariant(t *testing.T) {
 
 	plain := render(t, ErrorPage(uiData(), ErrorView{Status: 404, Title: "Not found"}))
 	assert.NotContains(t, plain, "<svg")
-	assert.NotContains(t, plain, "About OpenWA")
+	assert.NotContains(t, plain, "About GOpenWA")
 }

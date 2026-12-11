@@ -140,7 +140,7 @@ func TestDeliverer_Success(t *testing.T) {
 	got := r.request(t)
 	assert.Equal(t, entry.Payload, got.body, "the body is the stored payload byte for byte")
 	assert.Equal(t, "application/json", got.header.Get("Content-Type"))
-	assert.Equal(t, "OpenWA-Webhooks/1", got.header.Get("User-Agent"))
+	assert.Equal(t, "GOpenWA-Webhooks/1", got.header.Get("User-Agent"))
 	assert.Equal(t, webhook.EventIDPrefix+entry.EventID.String(), got.header.Get("X-Openwa-Event-Id"))
 	assert.Equal(t, string(events.PostPublished), got.header.Get("X-Openwa-Event-Type"))
 	assert.Equal(t, webhook.DeliveryIDPrefix+entry.ID.String(), got.header.Get("X-Openwa-Delivery-Id"))

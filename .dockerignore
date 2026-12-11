@@ -37,5 +37,8 @@ coverage.html
 # Go module cache mounted separately by buildx
 .mod-cache/
 
+# Marketing site: its own package, never part of the Go image
+marketing/
+
 # Node/npm noise from any auxiliary tooling (kept out of Go image regardless)
 node_modules/

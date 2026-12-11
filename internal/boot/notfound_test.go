@@ -63,7 +63,7 @@ func TestNotFoundPage_SignedOut(t *testing.T) {
 	assert.Contains(t, body, `href="/login"`)
 	assert.Contains(t, body, ">Sign in<")
 	assert.NotContains(t, body, "Go to your projects")
-	assert.NotContains(t, body, "About OpenWA", "no About link while brand.marketingURL is empty")
+	assert.NotContains(t, body, "About GOpenWA", "no About link while brand.marketingURL is empty")
 	assert.NotContains(t, body, "Return home", "the not-found variant swaps Return home for the state action")
 }
 
@@ -85,7 +85,7 @@ func TestNotFoundPage_MarketingLink(t *testing.T) {
 
 	body := notFoundGet(srv, http.MethodGet, "/no-such-page", nil).Body.String()
 	assert.Contains(t, body, `href="https://example.com/app/"`)
-	assert.Contains(t, body, "About OpenWA")
+	assert.Contains(t, body, "About GOpenWA")
 }
 
 func TestNotFoundPage_HeadHTMXAndRTL(t *testing.T) {

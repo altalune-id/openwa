@@ -1,0 +1,154 @@
+@keyframes pop-in {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes bubble-in {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes send-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--story-green) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+
+@keyframes orbit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.story-pending {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.story-pop {
+  animation: pop-in 400ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.story-bubble {
+  animation: bubble-in 250ms ease-out both;
+}
+
+.story-sending {
+  animation: send-pulse 900ms ease-out;
+}
+
+.story-orbit {
+  animation: orbit-spin 24s linear infinite;
+}
+
+@keyframes wire-down {
+  to {
+    background-position: 0 10px;
+  }
+}
+
+@keyframes wire-right {
+  to {
+    background-position: 10px 0;
+  }
+}
+
+.story-wire {
+  --wire: var(--story-wire);
+  background-image: repeating-linear-gradient(to bottom, var(--wire) 0 4px, transparent 4px 10px);
+}
+
+.story-link.is-flowing > .story-wire {
+  --wire: var(--story-green);
+  animation: wire-down 600ms linear infinite;
+}
+
+@media (min-width: 48rem) {
+  .story-wire-turn {
+    background-image: repeating-linear-gradient(to right, var(--wire) 0 4px, transparent 4px 10px);
+  }
+
+  .story-link.is-flowing > .story-wire-turn {
+    animation-name: wire-right;
+  }
+}
+
+.story-line {
+  transition: background-color 400ms ease-out;
+}
+
+.is-clipped {
+  mask-image: linear-gradient(to right, black calc(100% - 3rem), transparent);
+}
+
+[data-inview="false"] .story-orbit {
+  animation-play-state: paused;
+}
+
+:root[data-motion="reduce"]
+  :is(.story-pop, .story-bubble, .story-sending, .story-orbit, .story-wire) {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"])
+    :is(.story-pop, .story-bubble, .story-sending, .story-orbit, .story-wire) {
+    animation: none;
+  }
+}
+
+.story-stage {
+  --story-bg: oklch(17% 0.02 170);
+  --story-card: oklch(21.5% 0.02 170);
+  --story-line: oklch(33% 0.02 170);
+  --story-wire: oklch(52% 0.04 165);
+  --story-text: oklch(94% 0.01 165);
+  --story-muted: oklch(74% 0.015 170);
+  --story-time: oklch(86% 0.015 165);
+  --story-green: oklch(76% 0.15 155);
+  --story-green-ink: oklch(20% 0.04 160);
+  --story-in: oklch(29% 0.012 170);
+  --story-out: oklch(40% 0.08 160);
+  --story-ai: oklch(30% 0.02 170);
+  --story-soft: oklch(86% 0.01 165);
+  --story-lit: oklch(76% 0.15 155 / 0.28);
+  background: var(--story-bg);
+  color: var(--story-text);
+}
+
+.story-grid {
+  background-image:
+    linear-gradient(var(--story-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--story-line) 1px, transparent 1px);
+  background-size: 44px 44px;
+  transform: perspective(520px) rotateX(58deg);
+  transform-origin: bottom;
+  mask-image: linear-gradient(to top, black, transparent 85%);
+  opacity: 0.45;
+}
+
+.story-glow {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--story-green) 22%, transparent),
+    transparent
+  );
+}

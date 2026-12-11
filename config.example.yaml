@@ -34,7 +34,7 @@ brand:
   # env: OPENWA_BRAND_MARKETING_URL
   marketingURL: ""
   # env: OPENWA_BRAND_NAME
-  name: OpenWA
+  name: GOpenWA
 
 compliance:
   # env: OPENWA_COMPLIANCE_CONTACT_EMAIL
@@ -353,7 +353,7 @@ webhook:
 
 whatsapp:
   # env: OPENWA_WHATSAPP_CLIENT_NAME
-  clientName: OpenWA
+  clientName: GOpenWA
   # env: OPENWA_WHATSAPP_DEFAULT_COUNTRY_CODE
   defaultCountryCode: ""
   # [bootstrap] env: OPENWA_WHATSAPP_ENGINE

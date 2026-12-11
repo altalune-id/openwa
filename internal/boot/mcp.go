@@ -125,7 +125,7 @@ func newMCPServer(cfg *config.Config, log *slog.Logger, apiSrv *controlplane.Ser
 func blogListResource() rootmcp.UIResource {
 	return rootmcp.UIResource{
 		URI:           ui.ResourceURI,
-		Name:          "Openwa app",
+		Name:          "GOpenWA app",
 		Body:          ui.Document(),
 		PrefersBorder: new(bool),
 	}

@@ -37,7 +37,7 @@ NATS JetStream behind `queue.Submit` and `queue.Emit`. Off by default; the contr
 full `serve` flag matrix: [`queue`](../queue/README.md).
 
 **NATS on Railway.** Run [`ghcr.io/altalune-id/nats`](https://github.com/altalune-id/nats): one
-server shared by every app, one NATS account per app. Set on every openwa service:
+server shared by every app, one NATS account per app. Set on every GOpenWA service:
 
 ```bash
 OPENWA_QUEUE_ENABLED=true

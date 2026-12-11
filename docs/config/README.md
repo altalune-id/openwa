@@ -159,12 +159,12 @@ one account once and never overwrite it. Boot writes nothing — it reconciles t
 
 ## Console
 
-| Key                                   | Default  | Awareness | Meaning                                                                                              |
-| ------------------------------------- | -------- | --------- | ---------------------------------------------------------------------------------------------------- |
-| `brand.name`                          | `OpenWA` | `-`       | Wordmark in the top bar, the `<title>` suffix and the user-menu footer.                              |
-| `connect.recommendedAgent.name`       | `""`     | `-`       | Names one agent tile on the Connect an AI agent card. Set all three keys or none; max 40 characters. |
-| `connect.recommendedAgent.consoleURL` | `""`     | `-`       | The tile's link to that agent's console. Must be an `https://` URL.                                  |
-| `connect.recommendedAgent.guideURL`   | `""`     | `-`       | The tile's link to that agent's connect guide. Must be an `https://` URL.                            |
+| Key                                   | Default   | Awareness | Meaning                                                                                              |
+| ------------------------------------- | --------- | --------- | ---------------------------------------------------------------------------------------------------- |
+| `brand.name`                          | `GOpenWA` | `-`       | Wordmark in the top bar, the `<title>` suffix and the user-menu footer.                              |
+| `connect.recommendedAgent.name`       | `""`      | `-`       | Names one agent tile on the Connect an AI agent card. Set all three keys or none; max 40 characters. |
+| `connect.recommendedAgent.consoleURL` | `""`      | `-`       | The tile's link to that agent's console. Must be an `https://` URL.                                  |
+| `connect.recommendedAgent.guideURL`   | `""`      | `-`       | The tile's link to that agent's connect guide. Must be an `https://` URL.                            |
 
 ## MCP and queue
 
@@ -204,7 +204,7 @@ Boot fails if the runtime role holds `BYPASSRLS` and `db.allowBypassRLS` is `fal
 | Key                           | Default     | Awareness   | Meaning                                                                                                                                                                 |
 | ----------------------------- | ----------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `whatsapp.engine`             | `whatsmeow` | `bootstrap` | The WhatsApp engine. `whatsmeow` is the only value.                                                                                                                     |
-| `whatsapp.clientName`         | `OpenWA`    | `-`         | The device name shown under Linked Devices on the phone.                                                                                                                |
+| `whatsapp.clientName`         | `GOpenWA`   | `-`         | The device name shown under Linked Devices on the phone.                                                                                                                |
 | `whatsapp.leaseTTL`           | `45s`       | `-`         | How long a device lease stays valid without a renewal. Must exceed 2 x `whatsapp.leaseInterval`.                                                                        |
 | `whatsapp.leaseInterval`      | `15s`       | `-`         | How often the runtime renews its leases and claims free ones. For `whatsapp.leaseTTL` after start it also claims every 15s while another process holds a lease.         |
 | `whatsapp.linkTimeout`        | `3m`        | `-`         | How long a pairing attempt runs, and how long its outcome stays visible afterwards.                                                                                     |

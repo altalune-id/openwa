@@ -540,7 +540,7 @@ func TestWebhookHandler_DeliveryShowsThePayloadAndHeaders(t *testing.T) {
 		"X-Openwa-Event-Type", string(events.WebhookPing),
 		"X-Openwa-Delivery-Id", "dlv_" + entry.ID.String(),
 		"Content-Type", "application/json",
-		"User-Agent", "OpenWA-Webhooks/1",
+		"User-Agent", "GOpenWA-Webhooks/1",
 		"webhooks.headers_signature_note",
 	} {
 		assert.Contains(t, body, want)

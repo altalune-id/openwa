@@ -1,6 +1,6 @@
-# Install openwa with an AI agent
+# Install GOpenWA with an AI agent
 
-Steps for a coding agent that sets up openwa with Docker Compose for its user. A person can follow
+Steps for a coding agent that sets up GOpenWA with Docker Compose for its user. A person can follow
 them too.
 
 ## Rules
@@ -15,7 +15,7 @@ them too.
 
 1. Check the tools: `docker compose version` (Compose v2), `openssl version`, `curl --version`. If
    one is missing, tell the user and stop.
-2. Ask the user for the admin email, and whether to use port 5150. openwa listens on localhost
+2. Ask the user for the admin email, and whether to use port 5150. GOpenWA listens on localhost
    only; reaching it from other machines needs an HTTPS reverse proxy, which this runbook does not set
    up.
 3. If `openwa/.env` already exists, stop and ask the user: it holds the encryption key. Otherwise

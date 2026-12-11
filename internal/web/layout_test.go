@@ -106,29 +106,29 @@ func TestLayoutData_TrNilTranslator(t *testing.T) {
 
 func TestLayoutData_DocumentTitle(t *testing.T) {
 	t.Parallel()
-	base := web.LayoutData{Title: "API keys", BrandName: "OpenWA"}
-	if got := base.DocumentTitle(); got != "API keys · OpenWA" {
+	base := web.LayoutData{Title: "API keys", BrandName: "GOpenWA"}
+	if got := base.DocumentTitle(); got != "API keys · GOpenWA" {
 		t.Errorf("chromeless=%q", got)
 	}
 	proj := base
 	proj.ActiveNav = web.ActiveNav{Scope: web.NavScopeProject}
 	proj.ActiveProject = &web.ActiveProject{Name: "Alpha"}
-	if got := proj.DocumentTitle(); got != "API keys · Alpha · OpenWA" {
+	if got := proj.DocumentTitle(); got != "API keys · Alpha · GOpenWA" {
 		t.Errorf("project=%q", got)
 	}
 	org := base
 	org.ActiveNav = web.ActiveNav{Scope: web.NavScopeOrg}
 	org.ActiveOrg = &web.ActiveOrg{Name: "Acme"}
-	if got := org.DocumentTitle(); got != "API keys · Acme · OpenWA" {
+	if got := org.DocumentTitle(); got != "API keys · Acme · GOpenWA" {
 		t.Errorf("org=%q", got)
 	}
 	settings := base
 	settings.ActiveNav = web.ActiveNav{Scope: web.NavScopeSettings}
 	settings.ActiveOrg = &web.ActiveOrg{Name: "Acme"}
-	if got := settings.DocumentTitle(); got != "API keys · OpenWA" {
+	if got := settings.DocumentTitle(); got != "API keys · GOpenWA" {
 		t.Errorf("settings=%q", got)
 	}
-	if got := (web.LayoutData{BrandName: "OpenWA"}).DocumentTitle(); got != "OpenWA" {
+	if got := (web.LayoutData{BrandName: "GOpenWA"}).DocumentTitle(); got != "GOpenWA" {
 		t.Errorf("empty=%q", got)
 	}
 }
