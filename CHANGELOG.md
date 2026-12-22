@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/altalune-id/openwa/compare/v0.1.1...v0.1.2) (2026-12-22)
+
+
+### Features
+
+* **controlplane:** webhook API, message media and org list for OAuth tokens ([3cf36ef](https://github.com/altalune-id/openwa/commit/3cf36efe77b869a9676d411a38f58601a5aef98c))
+
 ## [0.1.1](https://github.com/altalune-id/openwa/compare/v0.1.0...v0.1.1) (2026-12-11)
 
 
