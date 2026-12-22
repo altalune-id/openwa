@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/altalune-id/openwa/compare/v0.1.2...v0.1.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deps:** bump oidcrp and oauthrs to v0.1.0 ([#57](https://github.com/altalune-id/openwa/issues/57)) ([b910f65](https://github.com/altalune-id/openwa/commit/b910f653a236e2887dcec0af4ecc9ec838ea00d8))
+
 ## [0.1.2](https://github.com/altalune-id/openwa/compare/v0.1.1...v0.1.2) (2026-12-22)
 
 
