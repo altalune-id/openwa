@@ -113,6 +113,9 @@ const (
 	CodeWebhookDeviceNotFound       = "WHK009"
 	CodeWebhookDuplicateEndpoint    = "WHK010"
 
+	CodeWebhookTokenDeviceRequired  = "WHK011"
+	CodeWebhookInvalidDeliveryLimit = "WHK012"
+
 	CodeDeviceNotFound           = "DEV001"
 	CodeDeviceNameTaken          = "DEV002"
 	CodeDeviceInvalidName        = "DEV003"

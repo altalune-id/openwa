@@ -2,7 +2,9 @@ package controlplane
 
 import (
 	"context"
+	"io"
 	"log/slog"
+	"strings"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -27,11 +29,12 @@ type MessageService struct {
 	projects *project.Service
 	orgs     *org.Service
 	baseURL  string
+	maxMedia int64
 }
 
 // NewMessageService binds the handler to its collaborators.
-func NewMessageService(messages *message.Service, chats *chat.Service, devices *device.Service, projects *project.Service, orgs *org.Service, slots *message.SendSlots, baseURL string, log *slog.Logger) *MessageService {
-	return &MessageService{log: log, messages: messages, chats: chats, scope: newMessagingScope(orgs, projects, devices), slots: slots, projects: projects, orgs: orgs, baseURL: baseURL}
+func NewMessageService(messages *message.Service, chats *chat.Service, devices *device.Service, projects *project.Service, orgs *org.Service, slots *message.SendSlots, baseURL string, log *slog.Logger, maxMedia int64) *MessageService {
+	return &MessageService{log: log, maxMedia: maxMedia, messages: messages, chats: chats, scope: newMessagingScope(orgs, projects, devices), slots: slots, projects: projects, orgs: orgs, baseURL: baseURL}
 }
 
 // Send queues one message through the request's device, or the project's only device.
@@ -190,6 +193,49 @@ func (s *MessageService) MarkRead(ctx context.Context, req *connect.Request[mess
 		return nil, err
 	}
 	return connect.NewResponse(&messagev1.MarkReadResponse{}), nil
+}
+
+// GetMedia returns one attachment of a message of the named device, up to whatsapp.mediaMaxBytes.
+func (s *MessageService) GetMedia(ctx context.Context, req *connect.Request[messagev1.GetMediaRequest]) (*connect.Response[messagev1.GetMediaResponse], error) {
+	tctx, err := s.scope.project(ctx, req.Msg.GetProjectId())
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(req.Msg.GetDeviceId()) == "" {
+		return nil, &message.InvalidInputError{Field: "device_id", Reason: "required"}
+	}
+	deviceID, err := s.scope.device(tctx, req.Msg.GetDeviceId())
+	if err != nil {
+		return nil, err
+	}
+	m, err := s.messages.Resolve(tctx, req.Msg.GetMessageId())
+	if err != nil {
+		return nil, err
+	}
+	// SECURITY: a message of another device reads as absent, so its existence is never confirmed.
+	if m.DeviceID != deviceID {
+		return nil, &message.NotFoundError{ID: req.Msg.GetMessageId()}
+	}
+	f, mimeType, name, err := s.messages.OpenMedia(tctx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	// SECURITY: the recorded size can be wrong, so the read itself is capped.
+	var src io.Reader = f
+	if s.maxMedia > 0 {
+		src = io.LimitReader(f, s.maxMedia+1)
+	}
+	data, err := io.ReadAll(src)
+	if err != nil {
+		return nil, err
+	}
+	if s.maxMedia > 0 && int64(len(data)) > s.maxMedia {
+		return nil, &message.MediaTooLargeError{Size: int64(len(data)), Max: s.maxMedia}
+	}
+	resp := connect.NewResponse(&messagev1.GetMediaResponse{Data: data, Mime: mimeType, Filename: name})
+	resp.Header().Set("Cache-Control", "no-store")
+	return resp, nil
 }
 
 // NOTE: Resolve is project-scoped and answers NotFound for a malformed id without a query.

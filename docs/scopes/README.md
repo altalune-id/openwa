@@ -8,22 +8,24 @@ Defined in `internal/platform/authn/scope.go`, one `catalog` row per scope with 
 
 ## Catalog
 
-| Scope            | Level   | Grants                                 |
-| ---------------- | ------- | -------------------------------------- |
-| `posts:read`     | project | Read posts and todos                   |
-| `posts:write`    | project | Create, update, publish, unpublish     |
-| `posts:admin`    | project | Delete a post or todo                  |
-| `apikeys:read`   | project | List keys; `Whoami`                    |
-| `apikeys:write`  | project | **Retired.** Validates, grants nothing |
-| `members:read`   | org     | List the org's members (`member_list`) |
-| `projects:read`  | project | List projects (`project_list`)         |
-| `devices:read`   | project | Read devices                           |
-| `devices:write`  | project | Manage devices                         |
-| `messages:read`  | project | Read messages                          |
-| `messages:write` | project | Send messages                          |
-| `chats:read`     | project | Read chats                             |
-| `chats:write`    | project | Manage chats and groups                |
-| `contacts:read`  | project | Read contacts                          |
+| Scope            | Level   | Grants                                                    |
+| ---------------- | ------- | --------------------------------------------------------- |
+| `posts:read`     | project | Read posts and todos                                      |
+| `posts:write`    | project | Create, update, publish, unpublish                        |
+| `posts:admin`    | project | Delete a post or todo                                     |
+| `apikeys:read`   | project | List keys; `Whoami`                                       |
+| `apikeys:write`  | project | **Retired.** Validates, grants nothing                    |
+| `members:read`   | org     | List the org's members (`member_list`)                    |
+| `projects:read`  | project | List projects (`project_list`)                            |
+| `devices:read`   | project | Read devices                                              |
+| `devices:write`  | project | Manage devices                                            |
+| `messages:read`  | project | Read messages                                             |
+| `messages:write` | project | Send messages                                             |
+| `chats:read`     | project | Read chats                                                |
+| `chats:write`    | project | Manage chats and groups                                   |
+| `contacts:read`  | project | Read contacts                                             |
+| `webhooks:read`  | project | List and read webhook endpoints and deliveries            |
+| `webhooks:write` | project | Create, change, delete, rotate and test webhook endpoints |
 
 Pre-release exception (2026-09): `project_list` and `ListProjects` moved from `posts:read` to
 `projects:read` before any key was minted. This is the only non-additive change in the catalog's
@@ -34,6 +36,7 @@ history besides retiring `apikeys:write` (retired, not removed).
   personal token may hold one only while its owner is an owner or admin, checked on every request.
 - **Who manages keys.** Org and project keys: an owner or admin person (`org.Service.RequireManager`),
   on every surface. A personal token: its owner, a member of its org. A key never manages keys.
+- **Webhooks are not device-bindable.** `webhooks:read` and `webhooks:write` are project-level, so a device-bound key cannot hold them. Webhook writes need an org owner or admin (`org.Service.RequireManager`), so a key, personal tokens included, gets `PermissionDenied` on them; only an Othra token for a signed-in owner or admin writes.
 - **Every new key expires** within `apikey.MaxLifetime` (a year).
 - **Device binding.** A project key bound to devices holds only `authn.DeviceBindable` scopes:
   `devices:*`, `messages:*`, `chats:*` and `contacts:read`. Any other scope is refused (`APK014`).
@@ -48,7 +51,7 @@ The scopes an Othra resource server offers for openwa ([`mcp`](../mcp/README.md#
 | Resource                  | Scopes                                                                                                                                            |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `{baseURL}{basePath}/mcp` | `members:read`, `projects:read`, `devices:read`, `devices:write`, `messages:read`, `messages:write`, `chats:read`, `chats:write`, `contacts:read` |
-| `{baseURL}{basePath}/api` | the nine above, plus `apikeys:read`                                                                                                               |
+| `{baseURL}{basePath}/api` | the nine above, plus `apikeys:read`, `webhooks:read`, `webhooks:write`                                                                            |
 
 `posts:*` and the retired `apikeys:write` are never registered, so only an API key reaches the
 blog and todo RPCs.

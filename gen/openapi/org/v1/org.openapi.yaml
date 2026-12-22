@@ -37,6 +37,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/org.v1.ListMembersResponse'
+  /org.v1.OrgService/ListOrgs:
+    post:
+      tags:
+        - org.v1.OrgService
+      summary: ListOrgs
+      operationId: org.v1.OrgService.ListOrgs
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/org.v1.ListOrgsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/org.v1.ListOrgsResponse'
 components:
   schemas:
     connect-protocol-version:
@@ -223,6 +258,20 @@ components:
           title: members
       title: ListMembersResponse
       additionalProperties: false
+    org.v1.ListOrgsRequest:
+      type: object
+      title: ListOrgsRequest
+      additionalProperties: false
+    org.v1.ListOrgsResponse:
+      type: object
+      properties:
+        orgs:
+          type: array
+          items:
+            $ref: '#/components/schemas/org.v1.Org'
+          title: orgs
+      title: ListOrgsResponse
+      additionalProperties: false
     org.v1.Member:
       type: object
       properties:
@@ -244,6 +293,26 @@ components:
           $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: Member
       additionalProperties: false
+    org.v1.Org:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+          description: UUID of the org
+        slug:
+          type: string
+          title: slug
+        name:
+          type: string
+          title: name
+        manager:
+          type: boolean
+          title: manager
+          description: True when the caller is an owner or admin; webhook writes need it
+      title: Org
+      additionalProperties: false
 security: []
 tags:
+  - name: org.v1.OrgService
   - name: org.v1.MemberService

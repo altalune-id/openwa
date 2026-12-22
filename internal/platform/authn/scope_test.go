@@ -131,6 +131,7 @@ func TestTokenScopesAreTheMintableNonDemoScopes(t *testing.T) {
 		authn.ScopeAPIKeysRead, authn.ScopeMembersRead, authn.ScopeProjectsRead,
 		authn.ScopeDevicesRead, authn.ScopeDevicesWrite, authn.ScopeMessagesRead, authn.ScopeMessagesWrite,
 		authn.ScopeChatsRead, authn.ScopeChatsWrite, authn.ScopeContactsRead,
+		authn.ScopeWebhooksRead, authn.ScopeWebhooksWrite,
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("TokenScopes() = %v, want %v", got, want)
@@ -160,5 +161,22 @@ func TestDeviceBindableIsThePerDeviceDataScopes(t *testing.T) {
 	}
 	if authn.DeviceBindable("devices:destroy") {
 		t.Fatal("a scope outside the catalog must not be bindable")
+	}
+}
+
+func TestCatalog_WebhookScopes(t *testing.T) {
+	for _, s := range []string{authn.ScopeWebhooksRead, authn.ScopeWebhooksWrite} {
+		if !slices.Contains(authn.TokenScopes(), s) {
+			t.Errorf("TokenScopes() lacks %s", s)
+		}
+		if !slices.Contains(authn.ConsoleScopes(), s) {
+			t.Errorf("ConsoleScopes() lacks %s", s)
+		}
+		if authn.DeviceBindable(s) {
+			t.Errorf("%s must not be device-bindable", s)
+		}
+		if lvl, ok := authn.LevelOf(s); !ok || lvl != authn.LevelProject {
+			t.Errorf("%s level = %q, %v", s, lvl, ok)
+		}
 	}
 }

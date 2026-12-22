@@ -7,6 +7,25 @@ import "mcp/v1/annotations.proto";
 
 option go_package = "altalune.id/openwa/gen/go/org/v1;orgv1";
 
+service OrgService {
+  rpc ListOrgs(ListOrgsRequest) returns (ListOrgsResponse);
+}
+
+message Org {
+  // UUID of the org
+  string id = 1;
+  string slug = 2;
+  string name = 3;
+  // True when the caller is an owner or admin; webhook writes need it
+  bool manager = 4;
+}
+
+message ListOrgsRequest {}
+
+message ListOrgsResponse {
+  repeated Org orgs = 1;
+}
+
 service MemberService {
   rpc ListMembers(ListMembersRequest) returns (ListMembersResponse) {
     option (mcp.v1.tool) = {

@@ -213,6 +213,8 @@ unmapped `GEN900` incident.
 | `WHK008` | `apperror.CodeWebhookSecretConflict`       | `FailedPrecondition` | Webhook Secret Conflict        |
 | `WHK009` | `apperror.CodeWebhookDeviceNotFound`       | `NotFound`           | Webhook Device Not Found       |
 | `WHK010` | `apperror.CodeWebhookDuplicateEndpoint`    | `AlreadyExists`      | Webhook Duplicate Endpoint     |
+| `WHK011` | `apperror.CodeWebhookTokenDeviceRequired`  | `InvalidArgument`    | Webhook Token Device Required  |
+| `WHK012` | `apperror.CodeWebhookInvalidDeliveryLimit` | `InvalidArgument`    | Webhook Invalid Delivery Limit |
 
 ## DEV — Devices
 

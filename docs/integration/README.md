@@ -383,6 +383,22 @@ outbox), so an event is never lost and never sent for a change that rolled back.
 promised between deliveries: sort by `data.message.timestamp` or `data.at` if you need one.
 The full contract is [`webhooks`](../webhooks/README.md).
 
+### Register a webhook from your app
+
+An app signed in with an Othra token (scopes `webhooks:read webhooks:write`, and the person must be an
+org owner or admin) registers its own endpoint through `WebhookService` on `/api`:
+
+1. Call `CreateWebhook` with the project, the `device_id` of the number, your `https://` URL and
+   `event_types: ["message.matched"]`. A token must name the number; a key cannot write webhooks.
+2. Store the returned `secret` (`whsec_…`). It is shown once, in this response only.
+3. On `WHK010` (the number already has an endpoint at that URL) call `ListWebhooks`, take the
+   endpoint with that URL and `device_id`, and call `RotateWebhookSecret` for a new secret.
+4. Verify every delivery as above, using the stored secret.
+
+For an attachment, call `GetMedia` on `MessageService` with the project, the `device_id` and the
+message id. The bytes come back in the response, up to `whatsapp.mediaMaxBytes`; the call needs
+`messages:read`.
+
 ## Events
 
 | Type                                                           | Fires when                                                               |
