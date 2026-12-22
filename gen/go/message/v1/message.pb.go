@@ -1269,6 +1269,128 @@ func (*MarkReadResponse) Descriptor() ([]byte, []int) {
 	return file_message_v1_message_proto_rawDescGZIP(), []int{17}
 }
 
+type GetMediaRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// Device public id (dev_...) the message belongs to; required
+	DeviceId string `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	// Message public id (msg_...)
+	MessageId     string `protobuf:"bytes,3,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetMediaRequest) Reset() {
+	*x = GetMediaRequest{}
+	mi := &file_message_v1_message_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMediaRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMediaRequest) ProtoMessage() {}
+
+func (x *GetMediaRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_message_v1_message_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMediaRequest.ProtoReflect.Descriptor instead.
+func (*GetMediaRequest) Descriptor() ([]byte, []int) {
+	return file_message_v1_message_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *GetMediaRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *GetMediaRequest) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *GetMediaRequest) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
+type GetMediaResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Data          []byte                 `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
+	Mime          string                 `protobuf:"bytes,2,opt,name=mime,proto3" json:"mime,omitempty"`
+	Filename      string                 `protobuf:"bytes,3,opt,name=filename,proto3" json:"filename,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetMediaResponse) Reset() {
+	*x = GetMediaResponse{}
+	mi := &file_message_v1_message_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMediaResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMediaResponse) ProtoMessage() {}
+
+func (x *GetMediaResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_message_v1_message_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMediaResponse.ProtoReflect.Descriptor instead.
+func (*GetMediaResponse) Descriptor() ([]byte, []int) {
+	return file_message_v1_message_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *GetMediaResponse) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *GetMediaResponse) GetMime() string {
+	if x != nil {
+		return x.Mime
+	}
+	return ""
+}
+
+func (x *GetMediaResponse) GetFilename() string {
+	if x != nil {
+		return x.Filename
+	}
+	return ""
+}
+
 var File_message_v1_message_proto protoreflect.FileDescriptor
 
 const file_message_v1_message_proto_rawDesc = "" +
@@ -1383,7 +1505,17 @@ const file_message_v1_message_proto_rawDesc = "" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x17\n" +
 	"\achat_id\x18\x02 \x01(\tR\x06chatId\"\x12\n" +
-	"\x10MarkReadResponse2\xe4\a\n" +
+	"\x10MarkReadResponse\"l\n" +
+	"\x0fGetMediaRequest\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x1b\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x03 \x01(\tR\tmessageId\"V\n" +
+	"\x10GetMediaResponse\x12\x12\n" +
+	"\x04data\x18\x01 \x01(\fR\x04data\x12\x12\n" +
+	"\x04mime\x18\x02 \x01(\tR\x04mime\x12\x1a\n" +
+	"\bfilename\x18\x03 \x01(\tR\bfilename2\xab\b\n" +
 	"\x0eMessageService\x12\xef\x02\n" +
 	"\x04Send\x12\x17.message.v1.SendRequest\x1a\x18.message.v1.SendResponse\"\xb3\x02\xca\xf3\x18\xae\x02\n" +
 	"\fmessage_send\x12\x92\x02Send a WhatsApp message: text, media (by url, or base64 data up to 4 MiB) or a location. to is a phone number with its country code (digits) or a JID. Omit deviceId when the project has exactly one device. The message is queued; its status moves to sent, delivered and read.\x1a\x02to \x01*\x03app\x126\n" +
@@ -1393,7 +1525,8 @@ const file_message_v1_message_proto_rawDesc = "" +
 	"\x05React\x12\x18.message.v1.ReactRequest\x1a\x19.message.v1.ReactResponse\x12?\n" +
 	"\x06Revoke\x12\x19.message.v1.RevokeRequest\x1a\x1a.message.v1.RevokeResponse\x129\n" +
 	"\x04Edit\x12\x17.message.v1.EditRequest\x1a\x18.message.v1.EditResponse\x12E\n" +
-	"\bMarkRead\x12\x1b.message.v1.MarkReadRequest\x1a\x1c.message.v1.MarkReadResponseB\x97\x01\n" +
+	"\bMarkRead\x12\x1b.message.v1.MarkReadRequest\x1a\x1c.message.v1.MarkReadResponse\x12E\n" +
+	"\bGetMedia\x12\x1b.message.v1.GetMediaRequest\x1a\x1c.message.v1.GetMediaResponseB\x97\x01\n" +
 	"\x0ecom.message.v1B\fMessageProtoP\x01Z.altalune.id/openwa/gen/go/message/v1;messagev1\xa2\x02\x03MXX\xaa\x02\n" +
 	"Message.V1\xca\x02\n" +
 	"Message\\V1\xe2\x02\x16Message\\V1\\GPBMetadata\xea\x02\vMessage::V1b\x06proto3"
@@ -1410,7 +1543,7 @@ func file_message_v1_message_proto_rawDescGZIP() []byte {
 	return file_message_v1_message_proto_rawDescData
 }
 
-var file_message_v1_message_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_message_v1_message_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_message_v1_message_proto_goTypes = []any{
 	(*MediaInfo)(nil),             // 0: message.v1.MediaInfo
 	(*Location)(nil),              // 1: message.v1.Location
@@ -1430,15 +1563,17 @@ var file_message_v1_message_proto_goTypes = []any{
 	(*EditResponse)(nil),          // 15: message.v1.EditResponse
 	(*MarkReadRequest)(nil),       // 16: message.v1.MarkReadRequest
 	(*MarkReadResponse)(nil),      // 17: message.v1.MarkReadResponse
-	(*timestamppb.Timestamp)(nil), // 18: google.protobuf.Timestamp
+	(*GetMediaRequest)(nil),       // 18: message.v1.GetMediaRequest
+	(*GetMediaResponse)(nil),      // 19: message.v1.GetMediaResponse
+	(*timestamppb.Timestamp)(nil), // 20: google.protobuf.Timestamp
 }
 var file_message_v1_message_proto_depIdxs = []int32{
 	0,  // 0: message.v1.Message.media:type_name -> message.v1.MediaInfo
 	1,  // 1: message.v1.Message.location:type_name -> message.v1.Location
-	18, // 2: message.v1.Message.timestamp:type_name -> google.protobuf.Timestamp
-	18, // 3: message.v1.Message.sent_at:type_name -> google.protobuf.Timestamp
-	18, // 4: message.v1.Message.delivered_at:type_name -> google.protobuf.Timestamp
-	18, // 5: message.v1.Message.read_at:type_name -> google.protobuf.Timestamp
+	20, // 2: message.v1.Message.timestamp:type_name -> google.protobuf.Timestamp
+	20, // 3: message.v1.Message.sent_at:type_name -> google.protobuf.Timestamp
+	20, // 4: message.v1.Message.delivered_at:type_name -> google.protobuf.Timestamp
+	20, // 5: message.v1.Message.read_at:type_name -> google.protobuf.Timestamp
 	3,  // 6: message.v1.SendRequest.media:type_name -> message.v1.MediaInput
 	1,  // 7: message.v1.SendRequest.location:type_name -> message.v1.Location
 	2,  // 8: message.v1.SendResponse.message:type_name -> message.v1.Message
@@ -1454,15 +1589,17 @@ var file_message_v1_message_proto_depIdxs = []int32{
 	12, // 18: message.v1.MessageService.Revoke:input_type -> message.v1.RevokeRequest
 	14, // 19: message.v1.MessageService.Edit:input_type -> message.v1.EditRequest
 	16, // 20: message.v1.MessageService.MarkRead:input_type -> message.v1.MarkReadRequest
-	5,  // 21: message.v1.MessageService.Send:output_type -> message.v1.SendResponse
-	7,  // 22: message.v1.MessageService.Get:output_type -> message.v1.GetResponse
-	9,  // 23: message.v1.MessageService.List:output_type -> message.v1.ListResponse
-	11, // 24: message.v1.MessageService.React:output_type -> message.v1.ReactResponse
-	13, // 25: message.v1.MessageService.Revoke:output_type -> message.v1.RevokeResponse
-	15, // 26: message.v1.MessageService.Edit:output_type -> message.v1.EditResponse
-	17, // 27: message.v1.MessageService.MarkRead:output_type -> message.v1.MarkReadResponse
-	21, // [21:28] is the sub-list for method output_type
-	14, // [14:21] is the sub-list for method input_type
+	18, // 21: message.v1.MessageService.GetMedia:input_type -> message.v1.GetMediaRequest
+	5,  // 22: message.v1.MessageService.Send:output_type -> message.v1.SendResponse
+	7,  // 23: message.v1.MessageService.Get:output_type -> message.v1.GetResponse
+	9,  // 24: message.v1.MessageService.List:output_type -> message.v1.ListResponse
+	11, // 25: message.v1.MessageService.React:output_type -> message.v1.ReactResponse
+	13, // 26: message.v1.MessageService.Revoke:output_type -> message.v1.RevokeResponse
+	15, // 27: message.v1.MessageService.Edit:output_type -> message.v1.EditResponse
+	17, // 28: message.v1.MessageService.MarkRead:output_type -> message.v1.MarkReadResponse
+	19, // 29: message.v1.MessageService.GetMedia:output_type -> message.v1.GetMediaResponse
+	22, // [22:30] is the sub-list for method output_type
+	14, // [14:22] is the sub-list for method input_type
 	14, // [14:14] is the sub-list for extension type_name
 	14, // [14:14] is the sub-list for extension extendee
 	0,  // [0:14] is the sub-list for field type_name
@@ -1479,7 +1616,7 @@ func file_message_v1_message_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_message_v1_message_proto_rawDesc), len(file_message_v1_message_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   18,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

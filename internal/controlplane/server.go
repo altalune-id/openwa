@@ -32,6 +32,8 @@ import (
 	projectv1connect "altalune.id/openwa/gen/go/project/v1/projectv1connect"
 	todov1 "altalune.id/openwa/gen/go/todo/v1"
 	todov1connect "altalune.id/openwa/gen/go/todo/v1/todov1connect"
+	webhookv1 "altalune.id/openwa/gen/go/webhook/v1"
+	webhookv1connect "altalune.id/openwa/gen/go/webhook/v1/webhookv1connect"
 	"altalune.id/openwa/internal/apikey"
 	"altalune.id/openwa/internal/apperror"
 	"altalune.id/openwa/internal/auth"
@@ -52,6 +54,7 @@ import (
 	"altalune.id/openwa/internal/project"
 	"altalune.id/openwa/internal/todo"
 	"altalune.id/openwa/internal/user"
+	"altalune.id/openwa/internal/webhook"
 )
 
 // Server holds the wired Connect handlers and their runtime configuration.
@@ -78,6 +81,8 @@ type Server struct {
 	Messages *message.Service
 	Chats    *chat.Service
 	Contacts *contact.Service
+	// Webhooks is set by boot after New returns, like Messages.
+	Webhooks *webhook.Service
 	// SendSlots is the process-wide send pool shared with the data plane; nil gives this server a pool of its own.
 	SendSlots *message.SendSlots
 
@@ -87,6 +92,8 @@ type Server struct {
 	ProjectSvc *ProjectService
 	DeviceSvc  *DeviceService
 	MemberSvc  *MemberService
+	OrgSvc     *OrgService
+	WebhookSvc *WebhookService
 	APIKeySvc  *APIKeyService
 
 	MessageSvc *MessageService
@@ -138,6 +145,7 @@ func New(
 		ProjectSvc: NewProjectService(orgs, projects),
 		DeviceSvc:  NewDeviceService(devices, projects, orgs),
 		MemberSvc:  NewMemberService(orgs),
+		OrgSvc:     NewOrgService(orgs),
 	}
 	if cfg != nil {
 		s.OpenAPIEnabled = cfg.API.OpenAPI.Enabled
@@ -157,11 +165,13 @@ var (
 	_ blogv1connect.BlogServiceHandler       = (*BlogService)(nil)
 	_ projectv1connect.ProjectServiceHandler = (*ProjectService)(nil)
 	_ orgv1connect.MemberServiceHandler      = (*MemberService)(nil)
+	_ orgv1connect.OrgServiceHandler         = (*OrgService)(nil)
 	_ apikeyv1connect.APIKeyServiceHandler   = (*APIKeyService)(nil)
 	_ devicev1connect.DeviceServiceHandler   = (*DeviceService)(nil)
 	_ messagev1connect.MessageServiceHandler = (*MessageService)(nil)
 	_ chatv1connect.ChatServiceHandler       = (*ChatService)(nil)
 	_ contactv1connect.ContactServiceHandler = (*ContactService)(nil)
+	_ webhookv1connect.WebhookServiceHandler = (*WebhookService)(nil)
 )
 
 // Handler mounts the Connect handlers plus OpenAPI endpoints under basePath+"/api".
@@ -173,13 +183,18 @@ func (s *Server) Handler(basePath string) http.Handler {
 	if s.Cfg != nil {
 		baseURL = strings.TrimRight(s.Cfg.HTTP.BaseURL, "/") + s.Cfg.HTTP.BasePath
 	}
+	var maxMedia int64
+	if s.Cfg != nil {
+		maxMedia = s.Cfg.WhatsApp.MediaMaxBytes
+	}
 	slots := s.SendSlots
 	if slots == nil {
 		slots = message.NewSendSlots(message.DefaultMaxConcurrentSends)
 	}
-	s.MessageSvc = NewMessageService(s.Messages, s.Chats, s.Devices, s.Projects, s.Orgs, slots, baseURL, s.logger())
+	s.MessageSvc = NewMessageService(s.Messages, s.Chats, s.Devices, s.Projects, s.Orgs, slots, baseURL, s.logger(), maxMedia)
 	s.ChatSvc = NewChatService(s.Chats, s.Messages, s.Devices, s.Projects, s.Orgs)
 	s.ContactSvc = NewContactService(s.Contacts, s.Devices, s.Projects, s.Orgs)
+	s.WebhookSvc = NewWebhookService(s.Webhooks, s.Orgs, s.Projects, s.Devices)
 
 	inner := http.NewServeMux()
 	todoPath, todoHandler := todov1connect.NewTodoServiceHandler(s.TodoSvc, opts...)
@@ -194,6 +209,8 @@ func (s *Server) Handler(basePath string) http.Handler {
 	inner.Handle(devicePath, deviceHandler)
 	memberPath, memberHandler := orgv1connect.NewMemberServiceHandler(s.MemberSvc, opts...)
 	inner.Handle(memberPath, memberHandler)
+	orgPath, orgHandler := orgv1connect.NewOrgServiceHandler(s.OrgSvc, opts...)
+	inner.Handle(orgPath, orgHandler)
 	apikeyPath, apikeyHandler := apikeyv1connect.NewAPIKeyServiceHandler(s.APIKeySvc, opts...)
 	inner.Handle(apikeyPath, apikeyHandler)
 	messagePath, messageHandler := messagev1connect.NewMessageServiceHandler(s.MessageSvc, opts...)
@@ -202,6 +219,8 @@ func (s *Server) Handler(basePath string) http.Handler {
 	inner.Handle(chatPath, chatHandler)
 	contactPath, contactHandler := contactv1connect.NewContactServiceHandler(s.ContactSvc, opts...)
 	inner.Handle(contactPath, contactHandler)
+	webhookPath, webhookHandler := webhookv1connect.NewWebhookServiceHandler(s.WebhookSvc, opts...)
+	inner.Handle(webhookPath, webhookHandler)
 
 	if s.OpenAPIEnabled {
 		yamlBody, jsonBody := openAPI()
@@ -228,10 +247,12 @@ func (s *Server) MountedProcedures() []string {
 		serviceProcedures(projectv1.File_project_v1_project_proto, "ProjectService"),
 		serviceProcedures(devicev1.File_device_v1_device_proto, "DeviceService"),
 		serviceProcedures(orgv1.File_org_v1_org_proto, "MemberService"),
+		serviceProcedures(orgv1.File_org_v1_org_proto, "OrgService"),
 		serviceProcedures(apikeyv1.File_apikey_v1_apikey_proto, "APIKeyService"),
 		serviceProcedures(messagev1.File_message_v1_message_proto, "MessageService"),
 		serviceProcedures(chatv1.File_chat_v1_chat_proto, "ChatService"),
 		serviceProcedures(contactv1.File_contact_v1_contact_proto, "ContactService"),
+		serviceProcedures(webhookv1.File_webhook_v1_webhook_proto, "WebhookService"),
 	)
 }
 

@@ -28,6 +28,7 @@ service MessageService {
   rpc Revoke(RevokeRequest) returns (RevokeResponse);
   rpc Edit(EditRequest) returns (EditResponse);
   rpc MarkRead(MarkReadRequest) returns (MarkReadResponse);
+  rpc GetMedia(GetMediaRequest) returns (GetMediaResponse);
 }
 
 message MediaInfo {
@@ -176,3 +177,17 @@ message MarkReadRequest {
 }
 
 message MarkReadResponse {}
+
+message GetMediaRequest {
+  string project_id = 1;
+  // Device public id (dev_...) the message belongs to; required
+  string device_id = 2;
+  // Message public id (msg_...)
+  string message_id = 3;
+}
+
+message GetMediaResponse {
+  bytes data = 1;
+  string mime = 2;
+  string filename = 3;
+}

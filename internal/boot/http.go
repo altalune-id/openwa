@@ -51,6 +51,7 @@ func buildAPIHandler(cfg *config.Config, k *platform.Kernel, s *Services, resour
 	srv.Resource = resource
 	srv.APIKeys = s.APIKeys
 	srv.Messages, srv.Chats, srv.Contacts = s.Messages, s.Chats, s.Contacts
+	srv.Webhooks = s.Webhooks
 	srv.SendSlots = s.SendSlots
 	if !cfg.API.Enabled {
 		return srv, nil

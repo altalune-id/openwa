@@ -30,6 +30,7 @@ import (
 	"altalune.id/openwa/internal/platform"
 	"altalune.id/openwa/internal/platform/authn"
 	"altalune.id/openwa/internal/platform/capabilities"
+	"altalune.id/openwa/internal/platform/config"
 	"altalune.id/openwa/internal/platform/session"
 	"altalune.id/openwa/internal/platform/tenant"
 	"altalune.id/openwa/internal/platform/tokens"
@@ -46,6 +47,7 @@ type msgHarness struct {
 	store    *fakes.Message
 	keyPlain string
 	other    uuid.UUID
+	media    *fakes.Transport
 }
 
 type cpChats struct{ svc *chat.Service }
@@ -90,6 +92,12 @@ func newMsgHarnessAs(t *testing.T, key *apiKeyAs, deviceNames ...string) *msgHar
 
 func buildMsgHarness(t *testing.T, key *apiKeyAs, slots *message.SendSlots, deviceNames ...string) *msgHarness {
 	t.Helper()
+	return buildMsgHarnessCap(t, key, slots, 0, deviceNames...)
+}
+
+func buildMsgHarnessCap(t *testing.T, key *apiKeyAs, slots *message.SendSlots, maxMedia int64, deviceNames ...string) *msgHarness {
+	t.Helper()
+	mediaTransport := &fakes.Transport{}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	reporter := apperror.NewReporter(log, false)
 	orgID := uuid.New()
@@ -121,7 +129,7 @@ func buildMsgHarness(t *testing.T, key *apiKeyAs, slots *message.SendSlots, devi
 	store := fakes.NewMessage()
 	msgs := message.NewService(store, log, reporter.Unexpected, fakes.UnitOfWork, message.Deps{
 		Devices: &fakes.MessageDevices{Refs: refs}, Chats: cpChats{svc: chats}, Contacts: &fakes.MessageContacts{},
-		Transport: &fakes.Transport{}, Media: fakes.MediaStore{Transport: &fakes.Transport{}}, Fetcher: &fakes.MediaFetcher{},
+		Transport: &fakes.Transport{}, Media: fakes.MediaStore{Transport: mediaTransport}, Fetcher: &fakes.MediaFetcher{},
 		Waker: &fakes.Waker{}, Webhooks: &fakes.Webhooks{}, Tenants: &fakes.MessageTenants{Org: "acme", Project: "p1"},
 	}, message.Options{BaseURL: "https://wa.example.com", MaxMediaBytes: 1 << 20, StaleAfter: time.Minute})
 	contacts := contact.NewService(fakes.NewContact(), log, reporter.Unexpected)
@@ -153,9 +161,13 @@ func buildMsgHarness(t *testing.T, key *apiKeyAs, slots *message.SendSlots, devi
 	srv.Authn = authn.Chain{apikey.NewAuthenticator(keyStore, nil, apikey.Scheme{}, fakes.NewMembers()), tokens.NewAuthenticator(kernel.Verifier, authn.Scheme{Prefix: apikey.DefaultPrefix})}
 	srv.Messages, srv.Chats, srv.Contacts = msgs, chats, contacts
 	srv.SendSlots = slots
+	if maxMedia > 0 {
+		srv.Cfg = &config.Config{}
+		srv.Cfg.WhatsApp.MediaMaxBytes = maxMedia
+	}
 	ts := httptest.NewServer(srv.Handler(""))
 	t.Cleanup(ts.Close)
-	return &msgHarness{server: ts, tc: tc, sibling: sibling, devices: devices, groups: groups, store: store, keyPlain: keyPlain, other: otherProj.ID}
+	return &msgHarness{server: ts, tc: tc, sibling: sibling, devices: devices, groups: groups, store: store, keyPlain: keyPlain, other: otherProj.ID, media: mediaTransport}
 }
 
 func bearer[T any](msg *T) *connect.Request[T] {

@@ -383,3 +383,51 @@ func IsDuplicateEndpointError(err error) bool {
 	_, ok := errors.AsType[*DuplicateEndpointError](err)
 	return ok
 }
+
+// TokenDeviceRequiredError reports a token caller creating a webhook without naming its number.
+type TokenDeviceRequiredError struct{}
+
+func (e *TokenDeviceRequiredError) Error() string {
+	return "webhook: a token caller must name the device"
+}
+
+// ToAppError converts the typed error into the wire envelope.
+func (e *TokenDeviceRequiredError) ToAppError() *apperror.AppError {
+	return apperror.New(
+		apperror.CodeWebhookTokenDeviceRequired,
+		"An app signed in with a token must name the number (device_id) the webhook is for",
+		codes.InvalidArgument,
+		&apperrorv1.ErrorDetail{Code: apperror.CodeWebhookTokenDeviceRequired},
+	)
+}
+
+// IsTokenDeviceRequiredError reports whether err's tree contains a *TokenDeviceRequiredError.
+func IsTokenDeviceRequiredError(err error) bool {
+	_, ok := errors.AsType[*TokenDeviceRequiredError](err)
+	return ok
+}
+
+// InvalidDeliveryLimitError reports a delivery list limit outside 1 to MaxDeliveriesListed.
+type InvalidDeliveryLimitError struct {
+	Limit int32
+}
+
+func (e *InvalidDeliveryLimitError) Error() string {
+	return fmt.Sprintf("webhook: invalid delivery limit %d", e.Limit)
+}
+
+// ToAppError converts the typed error into the wire envelope.
+func (e *InvalidDeliveryLimitError) ToAppError() *apperror.AppError {
+	return apperror.New(
+		apperror.CodeWebhookInvalidDeliveryLimit,
+		"limit must be between 1 and 50",
+		codes.InvalidArgument,
+		&apperrorv1.ErrorDetail{Code: apperror.CodeWebhookInvalidDeliveryLimit},
+	)
+}
+
+// IsInvalidDeliveryLimitError reports whether err's tree contains an *InvalidDeliveryLimitError.
+func IsInvalidDeliveryLimitError(err error) bool {
+	_, ok := errors.AsType[*InvalidDeliveryLimitError](err)
+	return ok
+}

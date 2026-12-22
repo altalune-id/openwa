@@ -47,6 +47,8 @@ const (
 	MessageServiceEditProcedure = "/message.v1.MessageService/Edit"
 	// MessageServiceMarkReadProcedure is the fully-qualified name of the MessageService's MarkRead RPC.
 	MessageServiceMarkReadProcedure = "/message.v1.MessageService/MarkRead"
+	// MessageServiceGetMediaProcedure is the fully-qualified name of the MessageService's GetMedia RPC.
+	MessageServiceGetMediaProcedure = "/message.v1.MessageService/GetMedia"
 )
 
 // MessageServiceClient is a client for the message.v1.MessageService service.
@@ -58,6 +60,7 @@ type MessageServiceClient interface {
 	Revoke(context.Context, *connect.Request[v1.RevokeRequest]) (*connect.Response[v1.RevokeResponse], error)
 	Edit(context.Context, *connect.Request[v1.EditRequest]) (*connect.Response[v1.EditResponse], error)
 	MarkRead(context.Context, *connect.Request[v1.MarkReadRequest]) (*connect.Response[v1.MarkReadResponse], error)
+	GetMedia(context.Context, *connect.Request[v1.GetMediaRequest]) (*connect.Response[v1.GetMediaResponse], error)
 }
 
 // NewMessageServiceClient constructs a client for the message.v1.MessageService service. By
@@ -113,6 +116,12 @@ func NewMessageServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(messageServiceMethods.ByName("MarkRead")),
 			connect.WithClientOptions(opts...),
 		),
+		getMedia: connect.NewClient[v1.GetMediaRequest, v1.GetMediaResponse](
+			httpClient,
+			baseURL+MessageServiceGetMediaProcedure,
+			connect.WithSchema(messageServiceMethods.ByName("GetMedia")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -125,6 +134,7 @@ type messageServiceClient struct {
 	revoke   *connect.Client[v1.RevokeRequest, v1.RevokeResponse]
 	edit     *connect.Client[v1.EditRequest, v1.EditResponse]
 	markRead *connect.Client[v1.MarkReadRequest, v1.MarkReadResponse]
+	getMedia *connect.Client[v1.GetMediaRequest, v1.GetMediaResponse]
 }
 
 // Send calls message.v1.MessageService.Send.
@@ -162,6 +172,11 @@ func (c *messageServiceClient) MarkRead(ctx context.Context, req *connect.Reques
 	return c.markRead.CallUnary(ctx, req)
 }
 
+// GetMedia calls message.v1.MessageService.GetMedia.
+func (c *messageServiceClient) GetMedia(ctx context.Context, req *connect.Request[v1.GetMediaRequest]) (*connect.Response[v1.GetMediaResponse], error) {
+	return c.getMedia.CallUnary(ctx, req)
+}
+
 // MessageServiceHandler is an implementation of the message.v1.MessageService service.
 type MessageServiceHandler interface {
 	Send(context.Context, *connect.Request[v1.SendRequest]) (*connect.Response[v1.SendResponse], error)
@@ -171,6 +186,7 @@ type MessageServiceHandler interface {
 	Revoke(context.Context, *connect.Request[v1.RevokeRequest]) (*connect.Response[v1.RevokeResponse], error)
 	Edit(context.Context, *connect.Request[v1.EditRequest]) (*connect.Response[v1.EditResponse], error)
 	MarkRead(context.Context, *connect.Request[v1.MarkReadRequest]) (*connect.Response[v1.MarkReadResponse], error)
+	GetMedia(context.Context, *connect.Request[v1.GetMediaRequest]) (*connect.Response[v1.GetMediaResponse], error)
 }
 
 // NewMessageServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -222,6 +238,12 @@ func NewMessageServiceHandler(svc MessageServiceHandler, opts ...connect.Handler
 		connect.WithSchema(messageServiceMethods.ByName("MarkRead")),
 		connect.WithHandlerOptions(opts...),
 	)
+	messageServiceGetMediaHandler := connect.NewUnaryHandler(
+		MessageServiceGetMediaProcedure,
+		svc.GetMedia,
+		connect.WithSchema(messageServiceMethods.ByName("GetMedia")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/message.v1.MessageService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case MessageServiceSendProcedure:
@@ -238,6 +260,8 @@ func NewMessageServiceHandler(svc MessageServiceHandler, opts ...connect.Handler
 			messageServiceEditHandler.ServeHTTP(w, r)
 		case MessageServiceMarkReadProcedure:
 			messageServiceMarkReadHandler.ServeHTTP(w, r)
+		case MessageServiceGetMediaProcedure:
+			messageServiceGetMediaHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -273,4 +297,8 @@ func (UnimplementedMessageServiceHandler) Edit(context.Context, *connect.Request
 
 func (UnimplementedMessageServiceHandler) MarkRead(context.Context, *connect.Request[v1.MarkReadRequest]) (*connect.Response[v1.MarkReadResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("message.v1.MessageService.MarkRead is not implemented"))
+}
+
+func (UnimplementedMessageServiceHandler) GetMedia(context.Context, *connect.Request[v1.GetMediaRequest]) (*connect.Response[v1.GetMediaResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("message.v1.MessageService.GetMedia is not implemented"))
 }

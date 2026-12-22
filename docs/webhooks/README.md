@@ -7,16 +7,16 @@ envelope, the headers and the signature hold for every tenant endpoint. Adding a
 
 ## Endpoints
 
-| Rule          | Value                                                                                                        |
-| ------------- | ------------------------------------------------------------------------------------------------------------ |
-| Scope         | one project; the console under `/orgs/{org}/projects/{project}/webhooks`                                     |
-| URL           | checked at create/update: `https://` only, ≤ 2048 bytes, no userinfo, a host                                 |
-| Dial          | delivery connects only to public addresses; a private target is accepted at create, then fails each delivery |
-| Limit         | 10 per project (`webhook.MaxEndpointsPerProject`, `WHK004`)                                                  |
-| Subscriptions | at least one subscribable type, no duplicates                                                                |
-| Inactive      | receives nothing new; queued deliveries retry, then fail                                                     |
-| Secret        | `whsec_` + 43 base64url chars (32 random bytes); shown once, at create/rotate                                |
-| Number        | optional, set at create only; empty = every number of the project (see [Scoping](#scoping))                  |
+| Rule          | Value                                                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Scope         | one project; the console under `/orgs/{org}/projects/{project}/webhooks`, or `WebhookService` on `/api`                              |
+| URL           | checked at create/update: `https://` only, ≤ 2048 bytes, no userinfo, a host                                                         |
+| Dial          | delivery connects only to public addresses; a private target is accepted at create, then fails each delivery                         |
+| Limit         | 10 per project (`webhook.MaxEndpointsPerProject`, `WHK004`)                                                                          |
+| Subscriptions | at least one subscribable type, no duplicates                                                                                        |
+| Inactive      | receives nothing new; queued deliveries retry, then fail                                                                             |
+| Secret        | `whsec_` + 43 base64url chars (32 random bytes); shown once, at create/rotate                                                        |
+| Number        | optional, set at create only; empty = every number of the project (see [Scoping](#scoping)); a token caller must name one (`WHK011`) |
 
 ## Scoping
 
@@ -31,7 +31,7 @@ An endpoint may name one number (device) of its project when it is created in th
 - A number from another project, or one that does not exist, is refused (`WHK009`).
 - The number never changes after create. To move, add a new endpoint.
 - Deleting a number deletes the endpoints scoped to it. Endpoints for every number stay.
-- The scope is set and shown in the console only. The REST, RPC and MCP surfaces have no webhook views.
+- The scope is set in the console or in `CreateWebhook` (`device_id`). `WebhookService` on `/api` lists, creates, changes, deletes, rotates and tests endpoints and lists deliveries. The data plane and MCP have no webhook views.
 - Each catalog type declares `DeviceBound`; a device-bound type is always fanned out with its device (`webhook.Service.EnqueueForDevice`), so a missing device fails closed.
 
 ## Envelope
@@ -218,7 +218,7 @@ After attempt 8 the delivery is `failed` and stays in the console. Source: `outb
 
 ## Rotation
 
-1. **Rotate** mints a new primary, shown once. The old primary becomes the secondary.
+1. **Rotate** (the console, or `RotateWebhookSecret`) mints a new primary, shown once. The old primary becomes the secondary.
 2. Every delivery carries both signatures, primary first. Deploy the new secret at your own pace.
 3. **Retire** drops the secondary. Nothing retires it for you.
 

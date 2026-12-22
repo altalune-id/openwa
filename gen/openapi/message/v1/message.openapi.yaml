@@ -72,6 +72,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/message.v1.GetResponse'
+  /message.v1.MessageService/GetMedia:
+    post:
+      tags:
+        - message.v1.MessageService
+      summary: GetMedia
+      operationId: message.v1.MessageService.GetMedia
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/message.v1.GetMediaRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/message.v1.GetMediaResponse'
   /message.v1.MessageService/List:
     post:
       tags:
@@ -435,6 +470,37 @@ components:
           title: message
           $ref: '#/components/schemas/message.v1.Message'
       title: EditResponse
+      additionalProperties: false
+    message.v1.GetMediaRequest:
+      type: object
+      properties:
+        projectId:
+          type: string
+          title: project_id
+        deviceId:
+          type: string
+          title: device_id
+          description: Device public id (dev_...) the message belongs to; required
+        messageId:
+          type: string
+          title: message_id
+          description: Message public id (msg_...)
+      title: GetMediaRequest
+      additionalProperties: false
+    message.v1.GetMediaResponse:
+      type: object
+      properties:
+        data:
+          type: string
+          title: data
+          format: byte
+        mime:
+          type: string
+          title: mime
+        filename:
+          type: string
+          title: filename
+      title: GetMediaResponse
       additionalProperties: false
     message.v1.GetRequest:
       type: object

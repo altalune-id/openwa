@@ -414,6 +414,7 @@ func mcpEachResourceServesItsOwnMetadata(t *testing.T, f *mcpFixture) {
 				authn.ScopeAPIKeysRead, authn.ScopeMembersRead, authn.ScopeProjectsRead,
 				authn.ScopeDevicesRead, authn.ScopeDevicesWrite, authn.ScopeMessagesRead, authn.ScopeMessagesWrite,
 				authn.ScopeChatsRead, authn.ScopeChatsWrite, authn.ScopeContactsRead,
+				authn.ScopeWebhooksRead, authn.ScopeWebhooksWrite,
 			}, doc.ScopesSupported, "the API document offers only the scopes an OAuth token may hold; posts:* stay API-key only")
 			require.Equal(t, cliClientID, doc.CLIClientID, "the CLI learns its client id from the API document")
 			require.Contains(t, doc.ScopesSupported, authn.ScopeAPIKeysRead, "the CLI needs apikeys:read for Whoami")
@@ -667,6 +668,21 @@ func mcpPublishesMemberAndProjectTools(t *testing.T, f *mcpFixture) {
 	}
 	slices.Sort(names)
 	require.Equal(t, []string{"chat_list", "contact_list", "device_create", "device_get", "device_list", "device_logout", "device_pair", "group_join", "group_list", "member_list", "message_list", "message_send", "project_list"}, names)
+}
+
+func TestAPIResource_AdvertisesWebhookScopes(t *testing.T) {
+	f := newMCPFixture(t, mcpOpts{enabled: true})
+	rec := f.get(t, apiMetadataPath, "", "")
+	require.Equal(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
+	var doc struct {
+		ScopesSupported []string `json:"scopes_supported"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &doc))
+	require.Contains(t, doc.ScopesSupported, authn.ScopeWebhooksRead)
+	require.Contains(t, doc.ScopesSupported, authn.ScopeWebhooksWrite)
+
+	mcp := f.get(t, mcpMetadataPath, "", "")
+	require.NotContains(t, mcp.Body.String(), "webhooks:", "the MCP resource offers no webhook scope")
 }
 
 // TestMCP_SharedFixture runs the MCP checks that change no state another check reads, on one booted fixture.

@@ -1,0 +1,133 @@
+syntax = "proto3";
+
+package webhook.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "altalune.id/openwa/gen/go/webhook/v1;webhookv1";
+
+// WebhookService manages a project's outbound webhook endpoints. Writes need an org owner or admin. The signing secret is returned only by CreateWebhook and RotateWebhookSecret.
+service WebhookService {
+  rpc ListWebhooks(ListWebhooksRequest) returns (ListWebhooksResponse);
+  rpc GetWebhook(GetWebhookRequest) returns (GetWebhookResponse);
+  rpc CreateWebhook(CreateWebhookRequest) returns (CreateWebhookResponse);
+  rpc UpdateWebhook(UpdateWebhookRequest) returns (UpdateWebhookResponse);
+  rpc DeleteWebhook(DeleteWebhookRequest) returns (DeleteWebhookResponse);
+  rpc RotateWebhookSecret(RotateWebhookSecretRequest) returns (RotateWebhookSecretResponse);
+  rpc TestWebhook(TestWebhookRequest) returns (TestWebhookResponse);
+  rpc ListWebhookDeliveries(ListWebhookDeliveriesRequest) returns (ListWebhookDeliveriesResponse);
+}
+
+message Webhook {
+  // UUID of the endpoint
+  string id = 1;
+  string project_id = 2;
+  // Device public id (dev_...); empty when the endpoint receives every number's events
+  string device_id = 3;
+  string url = 4;
+  string description = 5;
+  repeated string event_types = 6;
+  bool active = 7;
+  // Last characters of the primary signing secret
+  string secret_hint = 8;
+  // Last characters of the secondary secret; empty outside a rotation
+  string secondary_secret_hint = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+}
+
+message WebhookDelivery {
+  // UUID of the delivery
+  string id = 1;
+  string event_id = 2;
+  string event_type = 3;
+  // "pending", "delivered" or "failed"
+  string status = 4;
+  int32 attempt = 5;
+  string last_error = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp next_attempt_at = 8;
+}
+
+message ListWebhooksRequest {
+  // UUID of the project; omit to use the credential's active project
+  string project_id = 1;
+}
+
+message ListWebhooksResponse {
+  repeated Webhook webhooks = 1;
+}
+
+message GetWebhookRequest {
+  string project_id = 1;
+  string id = 2;
+}
+
+message GetWebhookResponse {
+  Webhook webhook = 1;
+}
+
+message CreateWebhookRequest {
+  string project_id = 1;
+  // Device public id (dev_...); required for a token caller
+  string device_id = 2;
+  string url = 3;
+  string description = 4;
+  repeated string event_types = 5;
+}
+
+message CreateWebhookResponse {
+  Webhook webhook = 1;
+  // Signing secret (whsec_...), shown only in this response
+  string secret = 2;
+}
+
+// UpdateWebhookRequest replaces the editable fields; the device never changes.
+message UpdateWebhookRequest {
+  string project_id = 1;
+  string id = 2;
+  string url = 3;
+  string description = 4;
+  repeated string event_types = 5;
+  bool active = 6;
+}
+
+message UpdateWebhookResponse {
+  Webhook webhook = 1;
+}
+
+message DeleteWebhookRequest {
+  string project_id = 1;
+  string id = 2;
+}
+
+message DeleteWebhookResponse {}
+
+message RotateWebhookSecretRequest {
+  string project_id = 1;
+  string id = 2;
+}
+
+message RotateWebhookSecretResponse {
+  Webhook webhook = 1;
+  // New primary signing secret, shown only in this response; the old one stays as secondary
+  string secret = 2;
+}
+
+message TestWebhookRequest {
+  string project_id = 1;
+  string id = 2;
+}
+
+message TestWebhookResponse {}
+
+message ListWebhookDeliveriesRequest {
+  string project_id = 1;
+  string id = 2;
+  // 1 to 50; default 20
+  int32 limit = 3;
+}
+
+message ListWebhookDeliveriesResponse {
+  repeated WebhookDelivery deliveries = 1;
+}

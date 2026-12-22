@@ -53,6 +53,8 @@ primitive each surface uses, what narrows it, and the tests that hold it togethe
 | S6 cli           | in-process: none; remote: the credential of the plane it calls | —                              | inherits the plane it calls                                                                |
 | S7 mcp           | Othra token (MCP audience) **or** an api key                   | `authn.Chain` + per-tool scope | **every tool scope-checked, 403 step-up**; a device tool reaches only a bound key's device |
 
+`WebhookService` writes are person-only: they need an org owner or admin, so a key is refused with `PermissionDenied`.
+
 A device-bound key reaches only its device, on every surface. PR #36 puts `ResourceIDs` on
 `session.Principal` and adds `ReachesResource`/`ReachesWholeProject`, so S2, S3 and S7 all
 enforce the binding with no extra DB read: a verb that names the bound device is served

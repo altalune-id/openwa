@@ -19,6 +19,9 @@ const (
 	ScopeChatsRead     = "chats:read"
 	ScopeChatsWrite    = "chats:write"
 	ScopeContactsRead  = "contacts:read"
+
+	ScopeWebhooksRead  = "webhooks:read"
+	ScopeWebhooksWrite = "webhooks:write"
 )
 
 // ScopeLevel names where a scope's authority lives: inside one project, or across the org itself.
@@ -56,6 +59,8 @@ var catalog = []scopeSpec{ //nolint:gochecknoglobals // immutable catalog, read 
 	{name: ScopeChatsRead, level: LevelProject, deviceBindable: true},
 	{name: ScopeChatsWrite, level: LevelProject, deviceBindable: true},
 	{name: ScopeContactsRead, level: LevelProject, deviceBindable: true},
+	{name: ScopeWebhooksRead, level: LevelProject},
+	{name: ScopeWebhooksWrite, level: LevelProject},
 }
 
 // AllScopes returns every scope in the catalog, retired ones included.
